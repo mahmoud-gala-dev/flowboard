@@ -864,3 +864,12 @@ html[data-theme="dark"] .cb-btn.is-on { background: #1C2B41; color: #85B8FF; }
   .tbar-search span { display: none; }
   .tbar-word { display: none; }
 }
+
+/* ---------- install banner ---------- */
+.install-banner {
+  position: fixed; inset-block-end: 16px; inset-inline-start: 16px; z-index: 130;
+  display: flex; align-items: center; gap: 10px; max-width: 380px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+}
+.install-logo { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: linear-gradient(180deg, #0C66E4, #09326C); flex: 0 0 auto; }

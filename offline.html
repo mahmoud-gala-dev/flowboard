@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Flowboard — أوفلاين</title>
+    <style>
+      :root { --blue:#0C66E4; --bg:#F7F8F9; --text:#172B4D; --muted:#626F86; }
+      html[data-theme="dark"] { --bg:#1D2125; --text:#B6C2CF; --muted:#8C9BAB; }
+      body { margin:0; min-height:100dvh; display:grid; place-items:center; background:var(--bg); color:var(--text);
+        font-family:"Cairo","Segoe UI",system-ui,sans-serif; text-align:center; padding:24px; }
+      .card { max-width:420px; display:flex; flex-direction:column; align-items:center; gap:12px; }
+      .logo { width:64px; height:64px; border-radius:16px; background:linear-gradient(180deg,#0C66E4,#09326C); display:grid; place-items:center; }
+      h1 { font-size:20px; margin:4px 0 0; }
+      p { margin:0; color:var(--muted); font-size:14px; line-height:1.7; }
+      button { margin-top:8px; height:36px; padding:0 16px; border:0; border-radius:4px; background:var(--blue); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="34" height="34"><rect x="3" y="3" width="8" height="18" rx="2" fill="#fff"/><rect x="13" y="3" width="8" height="11" rx="2" fill="#fff" opacity=".85"/></svg>
+      </div>
+      <h1>مفيش اتصال بالإنترنت</h1>
+      <p>Flowboard بيشتغل من غير نت بعد أول زيارة، بس المرة دي محتاج يفتح مرة واحدة أونلاين.<br />You are offline — open Flowboard once while online and it keeps working without a connection.</p>
+      <button onclick="location.reload()">حاول تاني / Try again</button>
+    </div>
+  </body>
+</html>

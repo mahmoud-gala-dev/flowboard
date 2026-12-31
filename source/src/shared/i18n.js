@@ -370,3 +370,10 @@ Object.assign(DICT, {
   color: ['اللون', 'Color'],
   filters_hint: ['فلترة الكروت', 'Filter cards'],
 });
+
+Object.assign(DICT, {
+  install_app: ['ثبّت Flowboard', 'Install Flowboard'],
+  install_sub: ['يفتح في نافذة لوحده ويشتغل من غير نت.', 'Opens in its own window and works offline.'],
+  install: ['تثبيت', 'Install'],
+  offline_ready: ['جاهز أوفلاين', 'Ready offline'],
+});

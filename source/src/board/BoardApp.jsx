@@ -29,6 +29,10 @@ export default function BoardApp() {
   const [labsOpen, setLabsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [prof, setProf] = useState(null);
+  const [installEvt, setInstallEvt] = useState(null);
+  const [installHidden, setInstallHidden] = useState(() => {
+    try { return localStorage.getItem('flow-install-hide') === '1'; } catch (e) { return false; }
+  });
   const [draft, setDraft] = useState({ title: '', desc: '', background: 'grad-blue' });
   const fileRef = useRef(null);
   const toasts = useToasts();
@@ -57,6 +61,21 @@ export default function BoardApp() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo, toasts, t]);
+
+  /* PWA: register the shell service worker and keep the install prompt */
+  useEffect(() => {
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    const onPrompt = (e) => { e.preventDefault(); setInstallEvt(e); };
+    const onInstalled = () => setInstallEvt(null);
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
 
   /* splash: hide as soon as the document is ready */
   useEffect(() => {
@@ -520,6 +539,29 @@ function normalizeDoc(raw) {
             ))}
           </div>
         </Modal>
+
+        {installEvt && !installHidden && (
+          <div className="install-banner" role="dialog" aria-label={t('install_app')}>
+            <span className="install-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="3" width="8" height="18" rx="2" fill="#fff" /><rect x="13" y="3" width="8" height="11" rx="2" fill="#fff" opacity=".85" /></svg>
+            </span>
+            <div className="grow">
+              <div className="small bold">{t('install_app')}</div>
+              <div className="tiny muted">{t('install_sub')}</div>
+            </div>
+            <button className="btn btn-primary btn-sm" onClick={async () => {
+              try {
+                installEvt.prompt();
+                const choice = await installEvt.userChoice;
+                if (choice?.outcome === 'accepted') setInstallEvt(null);
+              } catch (e) {}
+            }}>{t('install')}</button>
+            <button className="icon-btn" title={t('close')} onClick={() => {
+              setInstallHidden(true);
+              try { localStorage.setItem('flow-install-hide', '1'); } catch (e) {}
+            }}><Icon name="x" size={15} /></button>
+          </div>
+        )}
 
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems}
           placeholder={t('search_ph')} emptyText={t('no_results')} />
