@@ -269,13 +269,25 @@ html[data-theme="dark"] .toast { background: #2C333A; }
 
 /* ---------- board ---------- */
 .board-head {
-  display: flex; align-items: center; gap: 8px; padding: 10px 16px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 6px; padding: 10px 16px; flex-wrap: nowrap; overflow: hidden;
   background: transparent; color: var(--board-fg, #fff);
+}
+.board-head > * { flex: 0 0 auto; }
+.board-head .topbar-spacer { flex: 1 1 auto; min-width: 0; }
+.board-head .search-box { flex: 0 1 170px; min-width: 116px; }
+.board-head .search-box .input { width: 100%; min-width: 0; }
+@media (max-width: 1460px) {
+  .board-head .view-name { display: none; }
+  .board-head .segmented.views-switch button { padding-inline: 7px; }
+}
+@media (max-width: 1240px) {
+  .board-head .chip { display: none; }
 }
 .board-head .icon-btn { color: #fff; }
 .board-head .icon-btn:hover { background: #FFFFFF33; color: #fff; }
 .board-head .chip { background: #FFFFFF33; color: #fff; }
 .board-title-input {
+  flex: 0 1 auto; min-width: 96px;
   font-size: 18px; font-weight: 700; color: #fff; background: transparent; border: 2px solid transparent; border-radius: 3px;
   padding: 3px 8px; max-width: 340px;
 }

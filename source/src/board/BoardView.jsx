@@ -299,7 +299,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
         <div className="board-members hide-mobile">
           {(board.members || []).slice(0, 4).map(m => <span key={m.id} className="avatar avatar-sm" title={m.name[lang] || m.name.ar} style={{ background: m.color }}>{m.initials}</span>)}
         </div>
-        <div className="search-box hide-mobile" style={{ width: 190 }}>
+        <div className="search-box hide-mobile">
           <Icon name="search" />
           <input className="input input-sm board-search" value={query} placeholder={t('search_ph')} onChange={e => setQuery(e.target.value)} />
         </div>
