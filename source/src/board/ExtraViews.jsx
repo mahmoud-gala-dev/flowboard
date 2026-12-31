@@ -123,7 +123,7 @@ export function MindMapView({ board, lang, t, onOpen }) {
                 onDoubleClick={() => { if (n.kind === 'list') onOpen(n.listId, (board.lists.find(l => l.id === n.listId) || { cards: [{}] }).cards[0]?.id); }}>
                 <rect x={n.x} y={n.y} width={n.w} height={n.h} rx={n.kind === 'root' ? 14 : 9} />
                 {n.kind === 'list' && <rect x={n.x} y={n.y} width={5} height={n.h} rx={3} fill={n.color || '#8b93a1'} />}
-                <text x={n.x + 12} y={n.y + (n.kind === 'root' ? 32 : 17)}>{String(n.label || '').slice(0, n.kind === 'card' ? 30 : 26)}</text>
+                <text x={n.x + n.w - 12} y={n.y + (n.kind === 'root' ? 32 : 17)} textAnchor="end">{String(n.label || '').slice(0, n.kind === 'card' ? 30 : 26)}</text>
               </g>
             ))}
           </g>

@@ -146,7 +146,8 @@ test('card aging: level follows the setting and the days untouched', () => {
   const old = { updatedAt: '2026-02-01T00:00:00Z' };
   assert.equal(cardAgingLevel(old, { cardAging: 'off' }, now), 0);
   assert.equal(cardAgingLevel(old, { cardAging: 'week' }, now), 3);
-  assert.equal(cardAgingLevel({ updatedAt: '2026-02-26T00:00:00Z' }, { cardAging: 'week' }, now), 1);
+  assert.equal(cardAgingLevel({ updatedAt: '2026-02-20T00:00:00Z' }, { cardAging: 'week' }, now), 1);
   assert.equal(cardAgingLevel({ updatedAt: '2026-02-28T00:00:00Z' }, { cardAging: 'week' }, now), 0);
+  assert.equal(cardAgingLevel({ updatedAt: '2026-02-12T00:00:00Z' }, { cardAging: 'week' }, now), 2);
   assert.equal(cardAgingLevel({ updatedAt: '2026-02-20T00:00:00Z' }, { cardAging: 'month' }, now), 0);
 });
