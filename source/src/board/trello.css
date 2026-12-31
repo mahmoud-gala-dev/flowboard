@@ -803,10 +803,21 @@ html[data-theme="dark"] .cb-btn.is-on { background: #1C2B41; color: #85B8FF; }
 .cb-section-head { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--text); }
 .cb-section-head .grow { flex: 1; }
 .cb-desc {
-  width: 100%; min-height: 96px; padding: 10px 12px; border-radius: 6px; border: 1px solid transparent;
-  background: var(--surface-2); color: var(--text); font-size: 14px; line-height: 1.6; resize: vertical; outline: none;
+  width: 100%; min-height: 96px; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--text); font-size: 14px; line-height: 1.6; resize: vertical; outline: none;
 }
-.cb-desc:focus { background: var(--surface); border-color: var(--blue); box-shadow: var(--ring); }
+.cb-desc:focus { border-color: var(--blue); box-shadow: var(--ring); }
+.cb-list-chip {
+  flex: 0 0 auto; height: 24px; padding: 0 8px; border-radius: 4px; display: inline-flex; align-items: center;
+  background: var(--surface-3); color: var(--text-2); font-size: 12px; font-weight: 600;
+}
+.cb-done {
+  flex: 0 0 auto; width: 26px; height: 26px; margin-top: 6px; border-radius: 50%;
+  border: 1.5px solid var(--border-strong); display: grid; place-items: center; color: transparent;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.cb-done:hover { border-color: var(--ok); color: var(--ok); }
+.cb-done.is-on { background: var(--ok); border-color: var(--ok); color: #fff; }
 .cb-pop {
   position: absolute; top: 52px; z-index: 30; width: 320px; background: var(--surface);
   border-radius: 8px; box-shadow: var(--shadow-lg); border: 1px solid var(--border); padding: 12px;

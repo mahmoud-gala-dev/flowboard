@@ -95,7 +95,7 @@ export default function CardBack({
           <div className="cb-head-title">
             <Icon name="board" size={16} />
             <h2>{card.title || t('card_title')}</h2>
-            {list ? <span className="tiny muted">· {list.name}</span> : null}
+            {list ? <span className="cb-list-chip">{list.name}</span> : null}
           </div>
           <div className="cb-head-actions">
             <button className="icon-btn" title={L(lang, 'متابعة', 'Watch')}><Icon name="clock" size={16} /></button>
@@ -111,6 +111,10 @@ export default function CardBack({
         <div className="cb-body">
           <div className="cb-main">
             <div className="cb-title-row">
+              <button className={cls('cb-done', card.done && 'is-on')} title={card.done ? t('mark_undone') : t('mark_done')}
+                onClick={() => onChange({ done: !card.done }, { log: L(lang, 'غيّر الإتمام', 'toggled complete') })}>
+                <Icon name="check" size={14} />
+              </button>
               <textarea className="cb-title-input" rows={1} value={card.title}
                 onChange={e => onChange({ title: e.target.value }, { noHistory: true })} />
               <button className="icon-btn" title={t('edit')} onClick={() => document.querySelector('.cb-title-input')?.focus()}>
@@ -340,7 +344,7 @@ export default function CardBack({
 
             <div className="cb-section">
               <div className="cb-section-head"><Icon name="list" size={16} /><span className="grow">{t('card_desc')}</span></div>
-              <textarea className="cb-desc" value={card.desc} placeholder={t('card_desc_ph')}
+              <textarea className="cb-desc" value={card.desc} placeholder={L(lang, 'أضف وصفًا أكثر تفصيلًا…', 'Add a more detailed description…')}
                 onChange={e => onChange({ desc: e.target.value }, { noHistory: true })} />
             </div>
 
