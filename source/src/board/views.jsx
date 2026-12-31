@@ -210,7 +210,13 @@ export function TimelineView({ board, lang, t, onOpen, matches, update }) {
       if (sp.due > max) max = sp.due;
     });
     const pad = zoom === 'day' ? 2 : zoom === 'week' ? 7 : 21;
-    return { start: addDays(min, -pad), end: addDays(max, pad) };
+    let start = addDays(min, -pad);
+    let end = addDays(max, pad);
+    // keep the chart at least a screen wide, so the axis does not stop mid-page
+    const minDays = zoom === 'day' ? 21 : zoom === 'week' ? 63 : 240;
+    const span = diffDays(end, start) + 1;
+    if (span < minDays) end = addDays(end, minDays - span);
+    return { start, end };
   }, [dated, zoom]);
 
   const total = Math.max(1, diffDays(range.end, range.start) + 1);
