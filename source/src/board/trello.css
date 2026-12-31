@@ -486,23 +486,23 @@ html[data-theme="dark"] .toast { background: #2C333A; }
 .lang-switch { flex-wrap: wrap; }
 
 /* ---------- board backgrounds (Trello "Change background" panel) ---------- */
-.main.board-on-light { color: var(--text); }
-.main.board-on-light .board-head { color: var(--text); }
-.main.board-on-light .board-head .icon-btn { color: var(--text); }
-.main.board-on-light .board-head .icon-btn:hover,
-.main.board-on-light .board-head .chip { background: #091E4224; color: var(--text); }
-.main.board-on-light .board-title-input { color: var(--text); }
-.main.board-on-light .board-title-input:hover { background: #091E4214; }
-.main.board-on-light .board-title-input:focus { background: #fff; }
-.main.board-on-light .board-btn { background: #091E4214; color: var(--text); }
-.main.board-on-light .board-btn:hover { background: #091E4229; }
-.main.board-on-light .board-btn.is-on { background: var(--surface); color: var(--text); }
-.main.board-on-light .board-search { background: #091E4214; color: var(--text); }
-.main.board-on-light .board-search::placeholder { color: #44546FCC; }
-.main.board-on-light .board-search:focus { background: #fff; }
-.main.board-on-light .board-members .avatar { border-color: #ffffffaa; }
-.main.board-on-light .drop-line-v { background: #fff; }
-.board-on-dark .board-head .board-btn.is-on { background: #fff; color: var(--board-blue); }
+.main.board-text-dark { color: #172B4D; }
+.main.board-text-dark .board-head { color: #172B4D; }
+.main.board-text-dark .board-head .icon-btn { color: #172B4D; }
+.main.board-text-dark .board-head .icon-btn:hover,
+.main.board-text-dark .board-head .chip { background: #091E4224; color: #172B4D; }
+.main.board-text-dark .board-title-input { color: #172B4D; }
+.main.board-text-dark .board-title-input:hover { background: #091E4214; }
+.main.board-text-dark .board-title-input:focus { background: #fff; }
+.main.board-text-dark .board-btn { background: #091E4214; color: #172B4D; }
+.main.board-text-dark .board-btn:hover { background: #091E4229; }
+.main.board-text-dark .board-btn.is-on { background: #fff; color: #172B4D; }
+.main.board-text-dark .board-search { background: #091E4214; color: #172B4D; }
+.main.board-text-dark .board-search::placeholder { color: #44546FCC; }
+.main.board-text-dark .board-search:focus { background: #fff; }
+.main.board-text-dark .board-members .avatar { border-color: #ffffffaa; }
+.main.board-text-dark .drop-line-v { background: #fff; }
+.main.board-text-light .board-head .board-btn.is-on { background: #fff; color: var(--board-blue); }
 
 .bg-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
 .bg-swatch { height: 52px; border-radius: 8px; border: 2px solid transparent; box-shadow: var(--shadow-sm); }
@@ -522,6 +522,10 @@ html[data-theme="dark"] .toast { background: #2C333A; }
 }
 .bg-preview { height: 130px; border-radius: 10px; background-size: cover; background-position: center; box-shadow: var(--shadow-sm); }
 .bg-options { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
+
+/* keep the board bar readable over photo backgrounds (Trello's top scrim) */
+.main.board-has-photo .board-head { background: linear-gradient(180deg, #091E4266 0%, #091E4200 100%); }
+.main.board-has-photo.board-text-dark .board-head { background: linear-gradient(180deg, #FFFFFF99 0%, #FFFFFF00 100%); }
 
 /* full-size card cover (Trello "full cover" hides the details preview) */
 .kcard.is-cover-full { min-height: 104px; justify-content: flex-end; background-size: cover; background-position: center; }

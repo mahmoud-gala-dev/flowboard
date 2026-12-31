@@ -278,7 +278,7 @@ function normalizeDoc(raw) {
                 {TRELLO_PHOTOS.slice(0, 6).map(c => (
                   <button key={c.id} title={backgroundName(c.id, lang)} onClick={() => setDraft({ ...draft, background: c.id })}
                     className={cls('bg-swatch bg-swatch-photo', draft.background === c.id && 'is-on')}
-                    style={{ backgroundImage: `url(${c.src})` }} />
+                    style={{ backgroundImage: `url(${c.thumb || c.src})` }} />
                 ))}
               </div>
             </div>

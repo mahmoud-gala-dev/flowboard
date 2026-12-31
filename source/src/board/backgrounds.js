@@ -39,16 +39,16 @@ export const TRELLO_GRADIENTS = [
 ];
 
 export const TRELLO_PHOTOS = [
-  { id: 'photo-mountains', type: 'photo', src: 'bg/mountains.jpg', top: '#557F9A', bottom: '#6B6D6B', text: 'light', name: { ar: 'جبال ثلج', en: 'Snow mountains' } },
-  { id: 'photo-forest', type: 'photo', src: 'bg/forest.jpg', top: '#1E515C', bottom: '#627C5E', text: 'light', name: { ar: 'غابة', en: 'Forest' } },
-  { id: 'photo-beach', type: 'photo', src: 'bg/beach.jpg', top: '#B8CFDC', bottom: '#617176', text: 'dark', name: { ar: 'شاطئ', en: 'Beach' } },
-  { id: 'photo-waterfall', type: 'photo', src: 'bg/waterfall.jpg', top: '#294232', bottom: '#546462', text: 'light', name: { ar: 'شلال', en: 'Waterfall' } },
-  { id: 'photo-night-forest', type: 'photo', src: 'bg/night-forest.jpg', top: '#BCA880', bottom: '#09212F', text: 'light', name: { ar: 'غابة بالليل', en: 'Forest at night' } },
-  { id: 'photo-clouds', type: 'photo', src: 'bg/clouds.jpg', top: '#4D5D61', bottom: '#757066', text: 'light', name: { ar: 'سحاب', en: 'Clouds' } },
-  { id: 'photo-blossom', type: 'photo', src: 'bg/blossom.jpg', top: '#6D6176', bottom: '#597177', text: 'light', name: { ar: 'زهور', en: 'Blossom' } },
-  { id: 'photo-meadow', type: 'photo', src: 'bg/meadow.jpg', top: '#AEC3CA', bottom: '#121006', text: 'light', name: { ar: 'مرج', en: 'Meadow' } },
-  { id: 'photo-desert', type: 'photo', src: 'bg/desert.jpg', top: '#7FBADB', bottom: '#805C43', text: 'dark', name: { ar: 'صحرا', en: 'Desert' } },
-  { id: 'photo-city', type: 'photo', src: 'bg/city.jpg', top: '#C3DCEC', bottom: '#7F8284', text: 'dark', name: { ar: 'مدينة ساحلية', en: 'Coastal town' } },
+  { id: 'photo-mountains', type: 'photo', src: 'bg/mountains.jpg', thumb: 'bg/thumbs/mountains.jpg', top: '#557F9A', bottom: '#6B6D6B', text: 'light', name: { ar: 'جبال ثلج', en: 'Snow mountains' } },
+  { id: 'photo-forest', type: 'photo', src: 'bg/forest.jpg', thumb: 'bg/thumbs/forest.jpg', top: '#1E515C', bottom: '#627C5E', text: 'light', name: { ar: 'غابة', en: 'Forest' } },
+  { id: 'photo-beach', type: 'photo', src: 'bg/beach.jpg', thumb: 'bg/thumbs/beach.jpg', top: '#B8CFDC', bottom: '#617176', text: 'dark', name: { ar: 'شاطئ', en: 'Beach' } },
+  { id: 'photo-waterfall', type: 'photo', src: 'bg/waterfall.jpg', thumb: 'bg/thumbs/waterfall.jpg', top: '#294232', bottom: '#546462', text: 'light', name: { ar: 'شلال', en: 'Waterfall' } },
+  { id: 'photo-night-forest', type: 'photo', src: 'bg/night-forest.jpg', thumb: 'bg/thumbs/night-forest.jpg', top: '#BCA880', bottom: '#09212F', text: 'light', name: { ar: 'غابة بالليل', en: 'Forest at night' } },
+  { id: 'photo-clouds', type: 'photo', src: 'bg/clouds.jpg', thumb: 'bg/thumbs/clouds.jpg', top: '#4D5D61', bottom: '#757066', text: 'light', name: { ar: 'سحاب', en: 'Clouds' } },
+  { id: 'photo-blossom', type: 'photo', src: 'bg/blossom.jpg', thumb: 'bg/thumbs/blossom.jpg', top: '#6D6176', bottom: '#597177', text: 'light', name: { ar: 'زهور', en: 'Blossom' } },
+  { id: 'photo-meadow', type: 'photo', src: 'bg/meadow.jpg', thumb: 'bg/thumbs/meadow.jpg', top: '#AEC3CA', bottom: '#121006', text: 'light', name: { ar: 'مرج', en: 'Meadow' } },
+  { id: 'photo-desert', type: 'photo', src: 'bg/desert.jpg', thumb: 'bg/thumbs/desert.jpg', top: '#7FBADB', bottom: '#805C43', text: 'dark', name: { ar: 'صحرا', en: 'Desert' } },
+  { id: 'photo-city', type: 'photo', src: 'bg/city.jpg', thumb: 'bg/thumbs/city.jpg', top: '#C3DCEC', bottom: '#7F8284', text: 'dark', name: { ar: 'مدينة ساحلية', en: 'Coastal town' } },
 ];
 
 /* Trello's ten card-cover colours (the same ten the label palette uses). */

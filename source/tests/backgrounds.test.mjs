@@ -35,6 +35,7 @@ test('every Trello solid keeps its documented hex', () => {
 test('photo backgrounds point at shipped files with a measured text colour', () => {
   for (const p of TRELLO_PHOTOS) {
     assert.match(p.src, /^bg\/[a-z-]+\.jpg$/);
+    assert.match(p.thumb, /^bg\/thumbs\/[a-z-]+\.jpg$/, p.id + ' needs a picker thumbnail');
     assert.ok(p.text === 'light' || p.text === 'dark');
     assert.match(p.top, /^#[0-9A-F]{6}$/i);
     assert.match(p.bottom, /^#[0-9A-F]{6}$/i);

@@ -226,7 +226,8 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
   const totalCards = board.lists.reduce((n, l) => n + l.cards.length, 0);
 
   return (
-    <div className={cls('main', 'board-on-' + bgMode)} style={{ ...bgStyle, '--board-fg': bgFg }}>
+    <div className={cls('main', 'board-text-' + bgMode, (bg.type === 'photo' || bg.type === 'custom') && 'board-has-photo')}
+      style={{ ...bgStyle, '--board-fg': bgFg }}>
       <div className="board-head">
         <button className="icon-btn" onClick={onBack} title={t('boards')}><Icon name="chevron" style={{ transform: lang === 'ar' ? 'rotate(180deg)' : 'none' }} /></button>
         <input className="board-title-input" value={board.title} onChange={e => patchBoard({ title: e.target.value }, { noHistory: true })} />
@@ -614,7 +615,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
               {TRELLO_PHOTOS.map(p => (
                 <button key={p.id} title={backgroundName(p.id, lang)} onClick={() => setBackground(p.id)}
                   className={cls('bg-photo', board.background === p.id && 'is-on')}
-                  style={{ backgroundImage: `url(${p.src})` }}>
+                  style={{ backgroundImage: `url(${p.thumb || p.src})` }}>
                   <span className="bg-photo-name">{backgroundName(p.id, lang)}</span>
                 </button>
               ))}
@@ -921,7 +922,7 @@ function CardModal({ card, list, board, t, lang, onClose, onChange, onArchive, o
           <div className="bg-photo-grid mt-2">
             {TRELLO_PHOTOS.map(p => (
               <button key={p.id} className={cls('bg-photo bg-photo-sm', card.coverImage === p.src && 'is-on')}
-                title={backgroundName(p.id, lang)} style={{ backgroundImage: `url(${p.src})` }}
+                title={backgroundName(p.id, lang)} style={{ backgroundImage: `url(${p.thumb || p.src})` }}
                 onClick={() => onChange({ coverImage: p.src, cover: null }, { log: L('غيّر الغلاف', 'changed cover') })} />
             ))}
           </div>
