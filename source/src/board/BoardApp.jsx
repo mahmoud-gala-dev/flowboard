@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFlowDoc, downloadJSON, readJSONFile, uid } from '../shared/store';
+import { trelloExportDoc } from '../shared/trello';
 import { makeT } from '../shared/i18n';
 import {
   Icon, cls, I18nProvider, useTheme, useLang, useToasts, useConfirm, useMenu,
@@ -120,16 +121,7 @@ function normalizeDoc(raw) {
   };
 
   const trelloExport = () => {
-    const out = {
-      boards: (doc.boards || []).map(b => ({
-        name: b.title, desc: b.desc || '',
-        lists: (b.lists || []).map(l => ({
-          name: l.name,
-          cards: (l.cards || []).map(c => ({ name: c.title, desc: c.desc || '', due: c.due || null, labels: (c.labels || []).map(x => (typeof x === 'string' ? x : x.name || x.title || '')) })),
-        })),
-      })),
-    };
-    downloadJSON(out, 'trello-export.json');
+    downloadJSON(trelloExportDoc(doc, lang), 'trello-export.json');
     toasts.push(t('export_done'));
   };
 

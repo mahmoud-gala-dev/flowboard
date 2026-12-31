@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build:board": "vite build --config vite.board.config.js",
-    "build:space": "vite build --config vite.space.config.js"
+    "build:space": "vite build --config vite.space.config.js",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
