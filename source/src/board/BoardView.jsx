@@ -576,7 +576,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
       <Modal open={info === 'powerups'} onClose={() => setInfo(null)} title="Power-Ups">
         <div className="col" style={{ gap: 10, paddingBottom: 14 }}>
           {[[lang === 'ar' ? 'الحقول المخصصة' : 'Custom Fields', lang === 'ar' ? 'مدمجة — موجودة جوه الكارت' : 'Built in — inside every card'],
-            [lang === 'ar' ? 'التقويم' : 'Calendar', lang === 'ar' ? 'مدمجة — عرض الجدول بيعرض الاستحقاقات' : 'Built in — the table view shows due dates'],
+            [lang === 'ar' ? 'التقويم والتايم لاين ولوحة المعلومات' : 'Calendar, Timeline and Dashboard', lang === 'ar' ? 'مدمجة — تلات عروض فوق البورد' : 'Built in — three more views above the board'],
             [lang === 'ar' ? 'الأتمتة' : 'Automation', lang === 'ar' ? 'مدمجة — قاعدتين شغالين' : 'Built in — two live rules'],
             ['Google Drive / Slack / Jira', lang === 'ar' ? 'مش متاح — محتاج سيرفر وتكاملات خارجية' : 'Not available — needs a server and external integrations']].map(([name, desc]) => (
             <div key={name} className="row" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
