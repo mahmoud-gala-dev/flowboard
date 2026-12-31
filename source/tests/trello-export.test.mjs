@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   labelName, cardLabelsForExport, boardLabelsForExport, trelloExportDoc,
+  trelloImportDoc, trelloImportBoard,
 } from '../src/shared/trello.js';
+import { seedBoard } from '../src/board/seed.js';
 
 /* Fixture mirrors the shape the app stores: labels live on the board, cards
  * only carry labelIds. This is the case the old exporter got wrong. */
@@ -192,4 +194,163 @@ test('boards without lists or cards do not throw', () => {
 test('language defaults to Arabic when none is passed', () => {
   const out = trelloExportDoc(makeDoc());
   assert.equal(out.boards[0].lists[0].cards[0].labels[0].name, 'شغل');
+});
+
+/* ------------------------------------------------------------------ import */
+
+function trelloBoard() {
+  return {
+    name: 'Imported',
+    desc: 'from Trello',
+    labels: [{ id: 't1', name: 'Work', color: '#1f6fd0' }],
+    members: [{ id: 'u1', name: 'Sara', initials: 'S' }],
+    lists: [
+      {
+        name: 'To do',
+        cards: [
+          {
+            name: 'Ship it',
+            desc: 'd',
+            due: '2026-12-31T00:00:00.000Z',
+            dueComplete: true,
+            labels: [{ id: 't1', name: 'Work', color: '#1f6fd0' }, { id: 't2', name: 'Urgent', color: '#d03535' }],
+            idMembers: ['u1'],
+            checklists: [{ name: 'Checklist', checkItems: [{ name: 'one', state: 'complete' }, { name: 'two', state: 'incomplete' }] }],
+            attachments: [{ name: 'spec.pdf', url: 'https://example.com/spec.pdf' }],
+            cover: { color: '#5b5bd6' },
+          },
+          { name: 'Bare card' },
+        ],
+      },
+    ],
+  };
+}
+
+test('import turns incoming labels into board labels', () => {
+  const [board] = trelloImportDoc({ boards: [trelloBoard()] }, 'ar');
+  assert.deepEqual(board.labels.map((l) => l.name.ar), ['Work', 'Urgent']);
+  assert.deepEqual(board.labels.map((l) => l.color), ['#1f6fd0', '#d03535']);
+});
+
+test('import points cards at board labels through labelIds', () => {
+  const [board] = trelloImportDoc({ boards: [trelloBoard()] }, 'ar');
+  const card = board.lists[0].cards[0];
+  assert.equal(card.labelIds.length, 2);
+  card.labelIds.forEach((id) => assert.ok(board.labels.some((l) => l.id === id)));
+  assert.deepEqual(card.labelIds.map((id) => board.labels.find((l) => l.id === id).name.ar), ['Work', 'Urgent']);
+  assert.deepEqual(card.labels, undefined);
+});
+
+test('imported labels are named in both languages', () => {
+  const [board] = trelloImportDoc({ boards: [trelloBoard()] }, 'en');
+  assert.deepEqual(board.labels[0].name, { ar: 'Work', en: 'Work' });
+});
+
+test('duplicate label names collapse into one board label', () => {
+  const b = trelloBoard();
+  b.lists[0].cards[1].labels = ['Work', { name: 'work' }, { name: 'Work', color: '#000000' }];
+  const [board] = trelloImportDoc({ boards: [b] }, 'ar');
+  assert.equal(board.labels.length, 2);
+  assert.equal(board.lists[0].cards[1].labelIds.length, 1);
+});
+
+test('plain string labels import too', () => {
+  const board = trelloImportBoard({ name: 'x', lists: [{ name: 'l', cards: [{ name: 'c', labels: ['Idea'] }] }] }, 'ar');
+  assert.equal(board.labels.length, 1);
+  assert.equal(board.lists[0].cards[0].labelIds[0], board.labels[0].id);
+});
+
+test('a board with no labels keeps the default label set', () => {
+  const board = trelloImportBoard({ name: 'x', lists: [{ name: 'l', cards: [{ name: 'c' }] }] }, 'ar');
+  assert.equal(board.labels.length, 5);
+  assert.deepEqual(board.lists[0].cards[0].labelIds, []);
+});
+
+test('import keeps checklist items in the app shape', () => {
+  const [board] = trelloImportDoc({ boards: [trelloBoard()] }, 'ar');
+  const items = board.lists[0].cards[0].checklist;
+  assert.deepEqual(items.map((i) => [i.text, i.done]), [['one', true], ['two', false]]);
+  assert.ok(items.every((i) => typeof i.id === 'string' && i.id.length > 0));
+});
+
+test('import keeps due, dueComplete, closed, cover, attachments and members', () => {
+  const [board] = trelloImportDoc({ boards: [trelloBoard()] }, 'ar');
+  const card = board.lists[0].cards[0];
+  assert.equal(card.due, '2026-12-31');
+  assert.equal(card.dueComplete, true);
+  assert.equal(card.done, true);
+  assert.equal(card.cover, '#5b5bd6');
+  assert.deepEqual(card.attachments.map((a) => [a.name, a.url]), [['spec.pdf', 'https://example.com/spec.pdf']]);
+  assert.deepEqual(card.memberIds, ['u1']);
+  assert.equal(board.members[0].name.ar, 'Sara');
+});
+
+test('import gives every card the full card shape', () => {
+  const [board] = trelloImportDoc({ boards: [trelloBoard()] }, 'ar');
+  const card = board.lists[0].cards[1];
+  for (const key of ['id', 'title', 'desc', 'labelIds', 'memberIds', 'checklist', 'due', 'done', 'cover', 'attachments', 'fields', 'actions', 'createdAt']) {
+    assert.ok(key in card, 'missing ' + key);
+  }
+  assert.deepEqual(card.labelIds, []);
+  assert.deepEqual(card.checklist, []);
+});
+
+test('import keeps list and card order', () => {
+  const [board] = trelloImportDoc({ boards: [trelloBoard()] }, 'ar');
+  assert.deepEqual(board.lists.map((l) => l.name), ['To do']);
+  assert.deepEqual(board.lists[0].cards.map((c) => c.title), ['Ship it', 'Bare card']);
+});
+
+test('import gives a board with no lists one starter list', () => {
+  const board = trelloImportBoard({ name: 'empty' }, 'ar');
+  assert.equal(board.lists.length, 1);
+});
+
+test('import handles several boards and skips junk', () => {
+  const boards = trelloImportDoc({ boards: [trelloBoard(), trelloBoard()] }, 'ar');
+  assert.equal(boards.length, 2);
+  assert.notEqual(boards[0].id, boards[1].id);
+  assert.deepEqual(trelloImportDoc(null, 'ar'), []);
+  assert.deepEqual(trelloImportDoc({}, 'ar'), []);
+});
+
+/* ------------------------------------------------------------------ round trip */
+
+test('round trip: export then import keeps every label on every card', () => {
+  const doc = seedBoard();
+  const srcBoard = doc.boards[0];
+  const srcCards = srcBoard.lists.flatMap((l) => l.cards);
+  const [board] = trelloImportDoc(trelloExportDoc(doc, 'ar'), 'ar');
+  const importedCards = board.lists.flatMap((l) => l.cards);
+
+  assert.equal(importedCards.length, srcCards.length);
+  const nameOf = (b, id) => (b.labels.find((l) => l.id === id) || {}).name;
+  srcCards.forEach((src, i) => {
+    const expected = src.labelIds.map((id) => (nameOf(srcBoard, id) || {}).ar).filter(Boolean).sort();
+    const got = importedCards[i].labelIds.map((id) => (nameOf(board, id) || {}).ar).sort();
+    assert.deepEqual(got, expected, 'card ' + i + ' (' + src.title + ')');
+    assert.ok(got.length > 0, 'card ' + i + ' lost its labels');
+  });
+});
+
+test('round trip: export then import keeps due dates, checklists and attachments', () => {
+  const doc = seedBoard();
+  const srcCards = doc.boards[0].lists.flatMap((l) => l.cards);
+  const [board] = trelloImportDoc(trelloExportDoc(doc, 'ar'), 'ar');
+  const importedCards = board.lists.flatMap((l) => l.cards);
+  srcCards.forEach((src, i) => {
+    const got = importedCards[i];
+    assert.equal(got.title, src.title);
+    assert.equal(got.due, src.due);
+    assert.equal(got.checklist.length, (src.checklist || []).length);
+    assert.equal(got.attachments.length, (src.attachments || []).length);
+  });
+});
+
+test('round trip: labels keep their colour', () => {
+  const doc = seedBoard();
+  const [board] = trelloImportDoc(trelloExportDoc(doc, 'ar'), 'ar');
+  const src = doc.boards[0].labels;
+  const got = board.labels;
+  assert.deepEqual(got.map((l) => l.color), src.map((l) => l.color));
 });

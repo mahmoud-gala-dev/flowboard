@@ -1,5 +1,8 @@
 /* IndexedDB-backed document store with undo/redo, JSON export/import. */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { uid, todayISO } from './ids.js';
+
+export { uid, todayISO };
 
 const DB_NAME = 'flow-suite';
 const DB_VERSION = 1;
@@ -35,15 +38,6 @@ async function idbSet(key, value) {
     tx.oncomplete = () => resolve(true);
     tx.onerror = () => reject(tx.error);
   });
-}
-
-export function uid(prefix = 'id') {
-  return prefix + '-' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
-}
-
-export function todayISO() {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
 export function daysFromToday(iso) {

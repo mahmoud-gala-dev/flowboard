@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFlowDoc, downloadJSON, readJSONFile, uid } from '../shared/store';
-import { trelloExportDoc } from '../shared/trello';
+import { trelloExportDoc, trelloImportDoc } from '../shared/trello';
 import { makeT } from '../shared/i18n';
 import {
   Icon, cls, I18nProvider, useTheme, useLang, useToasts, useConfirm, useMenu,
@@ -127,23 +127,7 @@ function normalizeDoc(raw) {
 
   const trelloImport = (data) => {
     if (!data || !Array.isArray(data.boards)) return false;
-    const boards = data.boards.map(b => {
-      const nb = newBoard(b.name || b.title || (lang === 'ar' ? 'بورد مستورد' : 'Imported board'), b.desc || '', BOARD_COLORS[0].id);
-      nb.lists = (b.lists || []).map((l, i) => {
-        const nl = newList(l.name || ('List ' + (i + 1)), '#8b93a1');
-        nl.cards = (l.cards || []).map(c => ({
-          id: 'c-' + Math.random().toString(36).slice(2, 9),
-          title: c.name || c.title || '',
-          desc: c.desc || '',
-          labels: (c.labels || []).map(x => (typeof x === 'string' ? x : x.name || x.title || '')).filter(Boolean).map(n => ({ id: 'lb-' + n, name: n, color: '#0079BF' })),
-          due: c.due ? String(c.due).slice(0, 10) : null,
-          checklist: [], comments: [], attachments: [], customFields: {}, activity: [],
-        }));
-        return nl;
-      });
-      if (!nb.lists.length) nb.lists = [newList(lang === 'ar' ? 'للتنفيذ' : 'To do', '#8b93a1')];
-      return nb;
-    });
+    const boards = trelloImportDoc(data, lang);
     update(d => { d.boards = [...boards, ...(d.boards || [])]; });
     setRoute(boards[0]?.id || '');
     toasts.push(t('import_done'));

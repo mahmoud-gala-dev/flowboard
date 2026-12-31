@@ -1,4 +1,4 @@
-import { uid, todayISO } from '../shared/store';
+import { uid, todayISO } from '../shared/ids.js';
 
 export const BOARD_COLORS = [
   { id: 'indigo', css: 'linear-gradient(135deg,#5b5bd6,#8f5bf0)' },
