@@ -10,18 +10,35 @@ import { uid, fmtDate, downloadJSON, todayISO } from '../shared/store';
 import { CalendarView, TimelineView, DashboardView } from './views';
 import CardBack from './CardBack';
 import FieldsModal from './FieldsModal';
+import ButlerPanel from './ButlerPanel';
+import CalendarPanel from './CalendarPanel';
+import TemplatesPanel from './TemplatesPanel';
+import { applyAutomations } from '../shared/butler';
+import { collectDueReminders } from '../shared/notify';
+import { WorkloadView, MindMapView, MapView, GalleryView, EmbedView, SheetView, SprintView } from './ExtraViews';
+import { mirrorsFor, proxyCard } from '../shared/mirror';
+import { cardAgingLevel } from '../shared/workload';
+import { DEFAULT_TASK_TYPES } from './seed';
+import { aiChat, aiReady, PROMPTS, cardContext, localSummary } from '../shared/ai';
 
 const TODAY = () => todayISO();
 
 const BOARD_VIEWS = [
-  { id: 'board', key: 'view_board', icon: 'board' },
-  { id: 'table', key: 'view_table', icon: 'list' },
-  { id: 'calendar', key: 'view_calendar', icon: 'calendar' },
-  { id: 'timeline', key: 'view_timeline', icon: 'timeline' },
-  { id: 'dashboard', key: 'view_dashboard', icon: 'chart' },
+  { id: 'board', key: 'view_board', icon: 'board', label: ['بورد', 'Board'] },
+  { id: 'table', key: 'view_table', icon: 'list', label: ['جدول', 'Table'] },
+  { id: 'calendar', key: 'view_calendar', icon: 'calendar', label: ['تقويم', 'Calendar'] },
+  { id: 'timeline', key: 'view_timeline', icon: 'timeline', label: ['تايم لاين', 'Timeline'] },
+  { id: 'dashboard', key: 'view_dashboard', icon: 'chart', label: ['لوحة', 'Dashboard'] },
+  { id: 'workload', key: 'view_workload', icon: 'home', label: ['الأحمال', 'Workload'] },
+  { id: 'mindmap', key: 'view_mindmap', icon: 'layers', label: ['خريطة ذهنية', 'Mind map'] },
+  { id: 'map', key: 'view_map', icon: 'flag', label: ['خريطة', 'Map'] },
+  { id: 'sprint', key: 'view_sprint', icon: 'clock', label: ['سبرنت', 'Sprint'] },
+  { id: 'gallery', key: 'view_gallery', icon: 'image', label: ['معرض', 'Gallery'] },
+  { id: 'sheet', key: 'view_sheet', icon: 'panel', label: ['شيت', 'Sheet'] },
+  { id: 'embed', key: 'view_embed', icon: 'link', label: ['تضمين', 'Embed'] },
 ];
 
-export default function BoardView({ board, update, t, lang, toasts, confirm, menu, onBack, onSearch, onHelp, settings = {}, onSettings }) {
+export default function BoardView({ board, doc, update, t, lang, toasts, confirm, menu, onBack, onSearch, onHelp, settings = {}, onSettings, focusCard, onOpenBoard, onFocusCard, onAiSettings, onAskBoard, onAiBoard, onOpenChat, onOpenWhiteboards }) {
   const dnd = useDnd();
   const [openCard, setOpenCard] = useState(null);
   const [composer, setComposer] = useState(null);
@@ -36,6 +53,8 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
   const [bgTab, setBgTab] = useState('colors');      // 'colors' | 'photos' | 'custom'
   const bgFileRef = useRef(null);
   const [view, setView] = useState('board');         // 'board' | 'table' | 'calendar' | 'timeline' | 'dashboard'
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [fLabels, setFLabels] = useState([]);
   const [fMembers, setFMembers] = useState([]);
@@ -46,6 +65,13 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
   const spaceHeld = useRef(false);
 
   const B = (d) => d.boards.find(b => b.id === board.id);
+
+  /* open a card that was picked from the palette or the inbox */
+  useEffect(() => {
+    if (!focusCard || focusCard.boardId !== board.id) return;
+    const list = board.lists.find(l => l.cards.some(c => c.id === focusCard.cardId));
+    if (list) setOpenCard({ listId: list.id, cardId: focusCard.cardId });
+  }, [focusCard, board.id]);
   const me = board.members?.[0];
 
   /* ---------------- background ---------------- */
@@ -141,6 +167,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
         }
       });
       target.cards.push(card);
+      applyAutomations(b, { type: 'cardAdded', card, listId: target.id });
     });
   };
   const patchCard = (listId, cardId, patch, opts) => update(d => {
@@ -161,6 +188,17 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
         const [moved] = l.cards.splice(i, 1);
         moved.actions = [{ id: uid('a'), at: new Date().toISOString(), text: (lang === 'ar' ? 'نُقل تلقائيًا إلى ' : 'Automoved to ') + doneList.name }, ...(moved.actions || [])];
         doneList.cards.push(moved);
+      }
+    }
+    const cur = B(d).lists.flatMap(x => x.cards).find(x => x.id === cardId);
+    const curList = B(d).lists.find(x => x.cards.some(x2 => x2.id === cardId));
+    if (cur && curList) {
+      const items = [...(cur.checklist || []), ...((cur.checklists || []).flatMap(cl => cl.items || []))];
+      const allDone = items.length > 0 && items.every(x => x.done);
+      if (allDone && (patch.checklist || patch.checklists)) {
+        applyAutomations(B(d), { type: 'checklistComplete', card: cur, listId: curList.id });
+      } else {
+        applyAutomations(B(d), { type: 'cardUpdated', card: cur, listId: curList.id });
       }
     }
   }, opts);
@@ -200,28 +238,82 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
       let at = index;
       if (from === to && i < index) at = index - 1;
       to.cards.splice(Math.max(0, Math.min(at, to.cards.length)), 0, c);
+      applyAutomations(B(d), { type: 'cardMoved', card: c, listId: to.id });
     });
   };
 
+  /* ---------------- checklist items across cards ---------------- */
+  const moveChecklistItems = (fromListId, fromCardId, toListId, toCardId, itemIds, source) => update(d => {
+    const b = B(d);
+    const fromList = b.lists.find(l => l.id === fromListId);
+    const toList = b.lists.find(l => l.id === toListId);
+    if (!fromList || !toList) return;
+    const from = fromList.cards.find(c => c.id === fromCardId);
+    const to = toList.cards.find(c => c.id === toCardId);
+    if (!from || !to) return;
+    let moving = [];
+    if (source === 'primary') {
+      moving = (from.checklist || []).filter(i => itemIds.includes(i.id));
+      from.checklist = (from.checklist || []).filter(i => !itemIds.includes(i.id));
+    } else {
+      const cl = (from.checklists || []).find(x => x.id === source);
+      moving = ((cl && cl.items) || []).filter(i => itemIds.includes(i.id));
+      from.checklists = (from.checklists || []).map(x => (x.id === source ? { ...x, items: (x.items || []).filter(i => !itemIds.includes(i.id)) } : x));
+    }
+    if (!moving.length) return;
+    to.checklist = [...(to.checklist || []), ...moving.map(i => ({ ...i, id: uid('k'), done: false }))];
+    to.actions = [{ id: uid('a'), at: new Date().toISOString(), text: (lang === 'ar' ? 'استلم ' : 'received ') + moving.length + (lang === 'ar' ? ' عنصر تشيك ليست' : ' checklist items') }, ...(to.actions || [])];
+  });
+
   /* ---------------- bulk ---------------- */
   const toggleSel = (id) => setSelected(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
-  const bulk = async (kind) => {
-    if (kind === 'archive') {
-      update(d => {
-        const b = B(d);
+  const bulkUndo = useRef(null);
+  const bulkAll = () => setSelected(board.lists.flatMap(l => l.cards.map(c => c.id)));
+
+  const bulkApply = (kind, value) => {
+    if (!selected.length) return;
+    bulkUndo.current = JSON.parse(JSON.stringify(board.lists));
+    const count = selected.length;
+    update(d => {
+      const b = B(d);
+      const isSel = (c) => selected.includes(c.id);
+      if (kind === 'delete') {
+        b.lists.forEach(l => { l.cards = l.cards.filter(c => !isSel(c)); });
+      } else if (kind === 'archive') {
         b.lists.forEach(l => {
           const keep = [];
           l.cards.forEach(c => {
-            if (selected.includes(c.id)) b.archive.cards.unshift({ ...c, fromList: l.id, fromListName: l.name, archivedAt: new Date().toISOString() });
+            if (isSel(c)) b.archive.cards.unshift({ ...c, fromList: l.id, fromListName: l.name, archivedAt: new Date().toISOString() });
             else keep.push(c);
           });
           l.cards = keep;
         });
-      });
-    } else if (kind === 'done') {
-      update(d => { B(d).lists.forEach(l => l.cards.forEach(c => { if (selected.includes(c.id)) c.done = true; })); });
-    }
+      } else if (kind === 'done') {
+        b.lists.forEach(l => l.cards.forEach(c => { if (isSel(c)) { c.done = true; c.completedAt = new Date().toISOString(); } }));
+      } else if (kind === 'undone') {
+        b.lists.forEach(l => l.cards.forEach(c => { if (isSel(c)) { c.done = false; c.completedAt = null; } }));
+      } else if (kind === 'move' && value) {
+        const dest = b.lists.find(l => l.id === value);
+        if (!dest) return;
+        b.lists.forEach(l => {
+          if (l.id === dest.id) return;
+          const moved = l.cards.filter(isSel);
+          l.cards = l.cards.filter(c => !isSel(c));
+          moved.forEach(c => dest.cards.push(c));
+        });
+      } else if (kind === 'label' && value) {
+        b.lists.forEach(l => l.cards.forEach(c => { if (isSel(c) && !(c.labelIds || []).includes(value)) c.labelIds = [...(c.labelIds || []), value]; }));
+      } else if (kind === 'unlabel' && value) {
+        b.lists.forEach(l => l.cards.forEach(c => { if (isSel(c)) c.labelIds = (c.labelIds || []).filter(x => x !== value); }));
+      } else if (kind === 'due') {
+        b.lists.forEach(l => l.cards.forEach(c => { if (isSel(c)) c.due = value || null; }));
+      }
+    });
     setSelected([]);
+    toasts.push((lang === 'ar' ? 'اتعمل على ' + count + ' كارت' : 'Applied to ' + count + ' cards'), {
+      action: () => update(d => { B(d).lists = JSON.parse(JSON.stringify(bulkUndo.current)); }),
+      actionLabel: lang === 'ar' ? 'تراجع' : 'Undo',
+    });
   };
 
   /* ---------------- panning ---------------- */
@@ -270,7 +362,12 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
   /* ---------------- filtering ---------------- */
   const matches = (card) => {
     const q = query.trim().toLowerCase();
-    if (q && !(card.title + ' ' + (card.desc || '')).toLowerCase().includes(q)) return false;
+    if (q) {
+      const extra = [...(card.checklist || []), ...((card.checklists || []).flatMap(cl => cl.items || []))].map(x => x.text).join(' ');
+      const comments = (card.comments || []).map(x => x.text).join(' ');
+      const hay = [card.title, card.desc, extra, comments, ...(card.attachments || []).map(a => a.name)].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     if (fLabels.length && !card.labelIds.some(id => fLabels.includes(id))) return false;
     if (fMembers.length && !(card.memberIds || []).some(id => fMembers.includes(id))) return false;
     if (fDue === 'overdue' && !(card.due && card.due < TODAY() && !card.done)) return false;
@@ -311,8 +408,8 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
         <button className="board-btn hide-mobile" onClick={() => setInfo('powerups')}><Icon name="layers" size={15} />Power-Ups</button>
         <div className="segmented views-switch" style={{ marginInlineStart: 4 }} title={t('views')}>
           {BOARD_VIEWS.map(v => (
-            <button key={v.id} className={cls(view === v.id && 'is-active')} title={t(v.key)} onClick={() => setView(v.id)}>
-              <Icon name={v.icon} size={14} /><span className="view-name hide-mobile">{t(v.key)}</span>
+            <button key={v.id} className={cls(view === v.id && 'is-active')} title={v.label ? v.label[lang === 'ar' ? 0 : 1] : t(v.key)} onClick={() => setView(v.id)}>
+              <Icon name={v.icon} size={14} /><span className="view-name hide-mobile">{v.label ? v.label[lang === 'ar' ? 0 : 1] : t(v.key)}</span>
             </button>
           ))}
         </div>
@@ -320,11 +417,19 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
         <button className="icon-btn" title={t('menu')} onClick={(e) => menu.open(e, [
           { label: board.title },
           { label: t('views') },
-          ...BOARD_VIEWS.map(v => ({ label: t(v.key), icon: v.icon, checked: view === v.id, onClick: () => setView(v.id) })),
+          ...BOARD_VIEWS.map(v => ({ label: v.label ? v.label[lang === 'ar' ? 0 : 1] : t(v.key), icon: v.icon, checked: view === v.id, onClick: () => setView(v.id) })),
+          '-',
+          { label: lang === 'ar' ? 'اسأل البورد (AI)' : 'Ask the board (AI)', icon: 'sparkle', onClick: onAskBoard },
+          { label: lang === 'ar' ? 'إعدادات الذكاء الاصطناعي' : 'AI settings', icon: 'sparkle', onClick: onAiSettings },
+          { label: lang === 'ar' ? 'بورد من نص (AI)' : 'Board from text (AI)', icon: 'sparkle', onClick: onAiBoard },
+          { label: lang === 'ar' ? 'المحادثات وSyncUps' : 'Chat and SyncUps', icon: 'inbox', onClick: onOpenChat },
+          { label: lang === 'ar' ? 'وايت بورد' : 'Whiteboards', icon: 'image', onClick: onOpenWhiteboards },
           '-',
           { label: t('add_list'), icon: 'plus', onClick: () => setAddingList(true) },
           { label: t('change_background'), icon: 'image', onClick: () => setInfo('background') },
           { label: lang === 'ar' ? 'قوالب الكروت' : 'Card templates', icon: 'copy', onClick: () => setInfo('templates') },
+          { label: lang === 'ar' ? 'قوالب البورد وCSV' : 'Board templates and CSV', icon: 'copy', onClick: () => setTemplatesOpen(true) },
+          { label: lang === 'ar' ? 'مزامنة التقويم (.ics)' : 'Calendar sync (.ics)', icon: 'calendar', onClick: () => setCalendarOpen(true) },
           { label: t('custom_fields'), icon: 'settings', onClick: () => setFieldsOpen(true) },
           { label: t('members'), icon: 'home', onClick: () => setMembersOpen(true) },
           { label: t('archived_items'), icon: 'archive', onClick: () => setArchiveOpen(true) },
@@ -342,8 +447,24 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
       {selected.length > 0 && (
         <div className="bulk-bar">
           <span className="small bold">{selected.length} {lang === 'ar' ? 'محدد' : 'selected'}</span>
-          <button className="btn btn-sm" onClick={() => bulk('done')}><Icon name="check" size={14} />{t('mark_done')}</button>
-          <button className="btn btn-sm" onClick={() => bulk('archive')}><Icon name="archive" size={14} />{t('archive')}</button>
+          <button className="btn btn-sm" onClick={() => bulkApply('done')}><Icon name="check" size={14} />{t('mark_done')}</button>
+          <button className="btn btn-sm" onClick={() => bulkApply('undone')}>{lang === 'ar' ? 'ألغِ الإتمام' : 'Reopen'}</button>
+          <select className="select input-sm" value="" onChange={e => { if (e.target.value) bulkApply('move', e.target.value); }}>
+            <option value="">{lang === 'ar' ? 'انقل لـ…' : 'Move to…'}</option>
+            {board.lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+          <select className="select input-sm" value="" onChange={e => { if (e.target.value) bulkApply('label', e.target.value); }}>
+            <option value="">{lang === 'ar' ? 'أضف ملصق…' : 'Add label…'}</option>
+            {board.labels.map(l => <option key={l.id} value={l.id}>{l.name[lang] || l.name.ar}</option>)}
+          </select>
+          <input className="input input-sm" type="date" title={t('due')} style={{ width: 140 }}
+            onChange={e => { if (e.target.value) bulkApply('due', e.target.value); }} />
+          <button className="btn btn-sm" onClick={() => bulkApply('archive')}><Icon name="archive" size={14} />{t('archive')}</button>
+          <button className="btn btn-sm" onClick={() => bulkAll()}>{lang === 'ar' ? 'حدّد الكل' : 'Select all'}</button>
+          <button className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} onClick={async () => {
+            const ok = await confirm.ask({ title: t('confirm_delete_card'), body: selected.length + ' ' + (lang === 'ar' ? 'كارت' : 'cards'), confirmText: t('yes_delete'), cancelText: t('cancel') });
+            if (ok) bulkApply('delete');
+          }}><Icon name="trash" size={14} />{t('delete')}</button>
           <button className="btn btn-sm btn-ghost" onClick={() => setSelected([])}>{t('cancel')}</button>
         </div>
       )}
@@ -353,7 +474,8 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
           {board.lists.map((list, li) => {
             const hintIndex = dnd.hintFor('cards', list.id);
             const listHint = dnd.hintFor('lists', 'lists');
-            const visible = list.cards.filter(matches);
+            const mirrorCards = mirrorsFor(doc, board.id, list.id).map(proxyCard);
+            const visible = [...list.cards.filter(matches), ...mirrorCards];
             return (
               <React.Fragment key={list.id}>
                 {listHint === li && <div className="drop-line-v" />}
@@ -393,10 +515,16 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
                         {visible.map((c, i) => (
                           <React.Fragment key={c.id}>
                             {hintIndex === i && <div className="drop-line" />}
-                            <CardTile card={c} list={list} board={board} t={t} lang={lang} selected={selected.includes(c.id)}
+                            <CardTile card={c} list={list} board={board} t={t} lang={lang} settings={settings} selected={selected.includes(c.id)}
+                              mirror={c._mirror || null}
                               onSelect={() => toggleSel(c.id)}
-                              onOpen={() => { if (dragged.current) { dragged.current = false; return; } setOpenCard({ listId: list.id, cardId: c.id }); }}
+                              onOpen={() => {
+                                if (dragged.current) { dragged.current = false; return; }
+                                if (c._mirror) { if (onFocusCard) onFocusCard(c._mirror.sourceBoardId, c._mirror.sourceCardId); return; }
+                                setOpenCard({ listId: list.id, cardId: c.id });
+                              }}
                               onBeginDrag={(e) => {
+                                if (c._mirror) return;
                                 dragged.current = false;
                                 dnd.begin(e, { axis: 'y', accepts: (z) => z === 'cards', onDrop: ({ zoneId, index }) => { dragged.current = true; moveCard(c.id, list.id, zoneId, index); }, onCancel: () => { dragged.current = true; } });
                               }}
@@ -411,6 +539,28 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
                                 { label: lang === 'ar' ? 'حفظ كقالب' : 'Save as template', icon: 'copy', onClick: () => update(d => {
                                   B(d).templates.push({ id: uid('tpl'), name: c.title, card: { ...JSON.parse(JSON.stringify(c)), id: undefined } });
                                 }) },
+                                '-',
+                                { label: (lang === 'ar' ? 'تصويت' : 'Vote') + ' (' + (c.votes || []).length + ')', icon: 'star',
+                                  onClick: () => patchCard(list.id, c.id, { votes: (c.votes || []).includes(me && me.id) ? (c.votes || []).filter(x => x !== (me && me.id)) : [...(c.votes || []), me && me.id].filter(Boolean) }, { log: lang === 'ar' ? 'صوّت على الكارت' : 'voted' }) },
+                                { label: lang === 'ar' ? 'استيكر' : 'Sticker' },
+                                ...['⭐', '🔥', '✅', '❗', '💡', '📌', '🎯', '🚀'].map(st => ({ label: '  ' + st, onClick: () => patchCard(list.id, c.id, { stickers: [...(c.stickers || []), st] }) })),
+                                { label: lang === 'ar' ? 'الذكاء الاصطناعي' : 'AI', icon: 'sparkle' },
+                                { label: '  ' + (lang === 'ar' ? 'لخّص الكارت' : 'Summarize'), onClick: async () => {
+                                  try {
+                                    const text = aiReady(doc) ? await aiChat({ doc, messages: PROMPTS.summary(cardContext(c, board, list, lang)), maxTokens: 320 }) : localSummary(c, lang);
+                                    patchCard(list.id, c.id, { ai: { ...(c.ai || {}), summary: text, at: new Date().toISOString() } }, { log: lang === 'ar' ? 'لخّص بالـAI' : 'AI summary' });
+                                    toasts.push(lang === 'ar' ? 'اتعمل تلخيص — افتح الكارت تشوفه' : 'Summary ready — open the card');
+                                  } catch (e) { toasts.push((lang === 'ar' ? 'الـAI مش متاح: ' : 'AI failed: ') + e.message); }
+                                } },
+                                { label: '  ' + (lang === 'ar' ? 'ولّد تشيك ليست' : 'Generate checklist'), onClick: () => setOpenCard({ listId: list.id, cardId: c.id }) },
+                                { label: lang === 'ar' ? 'ربط في بورد تاني…' : 'Mirror to another board…', icon: 'link' },
+                                ...doc.boards.filter(b => b.id !== board.id && b.lists[0]).map(b => ({ label: '  ' + b.title, onClick: () => patchCard(list.id, c.id, { mirrors: [...(c.mirrors || []), { id: uid('mir'), boardId: b.id, listId: b.lists[0].id, at: new Date().toISOString() }] }, { log: lang === 'ar' ? 'اتربط في ' + b.title : 'mirrored to ' + b.title }) })),
+                                ...((c.mirrors || []).length ? [{ label: lang === 'ar' ? '  شيل الربط' : '  Remove mirrors', onClick: () => patchCard(list.id, c.id, { mirrors: [] }) }] : []),
+                                { label: lang === 'ar' ? 'نوع المهمة' : 'Task type', icon: 'flag' },
+                                ...((board.taskTypes || DEFAULT_TASK_TYPES).map(tt => ({ label: '  ' + (tt.name[lang] || tt.name.ar), checked: c.typeId === tt.id, onClick: () => patchCard(list.id, c.id, { typeId: c.typeId === tt.id ? null : tt.id }) }))),
+                                { label: lang === 'ar' ? 'السبرنت' : 'Sprint', icon: 'clock' },
+                                ...((board.sprints || []).length ? (board.sprints.map(sp => ({ label: '  ' + sp.name, checked: c.sprintId === sp.id, onClick: () => patchCard(list.id, c.id, { sprintId: c.sprintId === sp.id ? null : sp.id }) }))) : [{ label: '  ' + (lang === 'ar' ? 'مفيش سبرنتات' : 'no sprints yet') }]),
+                                '-',
                                 { label: t('duplicate'), icon: 'copy', onClick: () => duplicateCard(list.id, c.id) },
                                 { label: t('archive'), icon: 'archive', onClick: () => archiveCard(list.id, c.id) },
                                 { label: t('delete'), icon: 'trash', danger: true, onClick: async () => {
@@ -481,7 +631,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
                     <span key={lb.id} className="tag" style={{ background: lb.color, marginInlineEnd: 4 }}>{lb.name[lang] || lb.name.ar}</span>
                   ))}</td>
                   <td>{c.due ? fmtDate(c.due, lang) : '—'}</td>
-                  <td>{c.checklist.length ? `${c.checklist.filter(x => x.done).length}/${c.checklist.length}` : '—'}</td>
+                  <td>{(() => { const it = [...(c.checklist || []), ...((c.checklists || []).flatMap(cl => cl.items || []))]; return it.length ? `${it.filter(x => x.done).length}/${it.length}` : '—'; })()}</td>
                 </tr>
               )))}
             </tbody>
@@ -504,8 +654,43 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
           onOpen={(listId, cardId) => setOpenCard({ listId, cardId })} />
       )}
 
+      {view === 'workload' && (
+        <WorkloadView board={board} lang={lang} t={t} matches={matches} update={update}
+          onOpen={(listId, cardId) => setOpenCard({ listId, cardId })} />
+      )}
+
+      {view === 'mindmap' && (
+        <MindMapView board={board} lang={lang} t={t}
+          onOpen={(listId, cardId) => setOpenCard({ listId, cardId })} />
+      )}
+
+      {view === 'map' && (
+        <MapView board={board} lang={lang} t={t} update={update}
+          onOpen={(listId, cardId) => setOpenCard({ listId, cardId })} />
+      )}
+
+      {view === 'sprint' && (
+        <SprintView board={board} lang={lang} t={t} matches={matches} update={update} toasts={toasts}
+          onOpen={(listId, cardId) => setOpenCard({ listId, cardId })} />
+      )}
+
+      {view === 'gallery' && (
+        <GalleryView board={board} lang={lang} t={t} matches={matches}
+          onOpen={(listId, cardId) => setOpenCard({ listId, cardId })} />
+      )}
+
+      {view === 'sheet' && (
+        <SheetView board={board} lang={lang} t={t} matches={matches} update={update}
+          onOpen={(listId, cardId) => setOpenCard({ listId, cardId })} />
+      )}
+
+      {view === 'embed' && (
+        <EmbedView board={board} lang={lang} t={t} matches={matches} update={update}
+          onOpen={(listId, cardId) => setOpenCard({ listId, cardId })} />
+      )}
+
       {card && (
-        <CardBack card={card} list={listOfCard} board={board} t={t} lang={lang} settings={settings}
+        <CardBack card={card} list={listOfCard} board={board} doc={doc} t={t} lang={lang} settings={settings} toasts={toasts}
           onClose={() => setOpenCard(null)}
           onChange={(patch, opts) => patchCard(listOfCard.id, card.id, patch, opts)}
           onArchive={() => archiveCard(listOfCard.id, card.id)}
@@ -518,6 +703,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
           onAddLabel={(name, color) => update(d => { B(d).labels.push({ id: uid('lb'), name: { ar: name, en: name }, color }); })}
           onPatchLabel={(id, patch) => update(d => { const l = B(d).labels.find(x => x.id === id); if (l) Object.assign(l, patch); })}
           onBoardPatch={(patch) => update(d => { d.settings = { ...(d.settings || {}), ...patch }; })}
+          onMoveChecklistItems={moveChecklistItems}
         />
       )}
 
@@ -663,65 +849,12 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
       </Modal>
 
       {/* automation */}
-      <Modal open={info === 'automation'} onClose={() => setInfo(null)} title={lang === 'ar' ? 'الأتمتة (Butler)' : 'Automation (Butler)'}
-        sub={lang === 'ar' ? 'قواعد بسيطة شغالة فعليًا' : 'Simple rules that actually run'}>
-        <div className="col" style={{ gap: 14, paddingBottom: 14 }}>
-          {[
-            ['autoDue', lang === 'ar' ? 'لما أضيف كارت في قايمة اسمها «اليوم»، حدّد تاريخ الاستحقاق النهارده' : 'When a card is added to a list named "Today", set due date to today'],
-            ['autoMoveDone', lang === 'ar' ? 'لما أعلّم كارت «تم»، انقله لقايمة «خلص» تلقائيًا' : 'When a card is marked complete, move it to the "Done" list'],
-          ].map(([key, label]) => (
-            <div key={key} className="row-between">
-              <span className="small" style={{ maxWidth: 340 }}>{label}</span>
-              <button className={cls('switch', board.rules?.[key] && 'on')} onClick={() => patchBoard({ rules: { ...board.rules, [key]: !board.rules?.[key] } })} />
-            </div>
-          ))}
+      <ButlerPanel open={info === 'automation'} onClose={() => setInfo(null)} board={board} update={update} t={t} lang={lang} toasts={toasts} />
 
-          <div className="divider" />
-          <div className="label">{lang === 'ar' ? 'قواعد مخصصة' : 'Custom rules'}</div>
-          {(board.rules?.custom || []).map(r => (
-            <div key={r.id} className="row-between" style={{ padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 8 }}>
-              <span className="small grow">
-                {(lang === 'ar' ? 'لما كارت يتضاف لـ«' : 'When a card is added to «')}
-                {(board.lists.find(l => l.id === r.listId) || {}).name || (lang === 'ar' ? 'أي قايمة' : 'any list')}
-                {(lang === 'ar' ? '» ← ' : '» → ')}
-                {r.then === 'label' ? (lang === 'ar' ? 'أضف ملصق: ' : 'add label: ') + ((board.labels.find(l => l.id === r.value) || {}).name?.[lang] || '')
-                  : r.then === 'move' ? (lang === 'ar' ? 'انقله لـ: ' : 'move to: ') + ((board.lists.find(l => l.id === r.value) || {}).name || '')
-                  : (lang === 'ar' ? 'علّمه تم' : 'mark complete')}
-              </span>
-              <button className="icon-btn" onClick={() => patchBoard({ rules: { ...board.rules, custom: (board.rules?.custom || []).filter(x => x.id !== r.id) } })}>
-                <Icon name="trash" size={14} />
-              </button>
-            </div>
-          ))}
-          <div className="row wrap" style={{ gap: 6 }}>
-            <select className="select input-sm" value={ruleDraft.listId} onChange={e => setRuleDraft({ ...ruleDraft, listId: e.target.value })}>
-              <option value="">{lang === 'ar' ? 'أي قايمة' : 'Any list'}</option>
-              {board.lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-            <select className="select input-sm" value={ruleDraft.then} onChange={e => setRuleDraft({ ...ruleDraft, then: e.target.value, value: '' })}>
-              <option value="label">{lang === 'ar' ? 'أضف ملصق' : 'Add label'}</option>
-              <option value="move">{lang === 'ar' ? 'انقله لقايمة' : 'Move to list'}</option>
-              <option value="done">{lang === 'ar' ? 'علّمه تم' : 'Mark complete'}</option>
-            </select>
-            {ruleDraft.then === 'label' && (
-              <select className="select input-sm" value={ruleDraft.value} onChange={e => setRuleDraft({ ...ruleDraft, value: e.target.value })}>
-                <option value="">—</option>
-                {board.labels.map(l => <option key={l.id} value={l.id}>{l.name[lang] || l.name.ar}</option>)}
-              </select>
-            )}
-            {ruleDraft.then === 'move' && (
-              <select className="select input-sm" value={ruleDraft.value} onChange={e => setRuleDraft({ ...ruleDraft, value: e.target.value })}>
-                <option value="">—</option>
-                {board.lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-            )}
-            <button className="btn btn-sm" onClick={() => {
-              patchBoard({ rules: { ...board.rules, custom: [...(board.rules?.custom || []), { id: uid('r'), when: 'cardAdded', ...ruleDraft }] } });
-              setRuleDraft({ listId: '', then: 'label', value: '' });
-            }}><Icon name="plus" size={14} />{t('add')}</button>
-          </div>
-        </div>
-      </Modal>
+      <CalendarPanel open={calendarOpen} onClose={() => setCalendarOpen(false)} board={board} doc={doc || { boards: [board] }} update={update} t={t} lang={lang} toasts={toasts} />
+
+      <TemplatesPanel open={templatesOpen} onClose={() => setTemplatesOpen(false)} doc={doc || { boards: [board] }} board={board}
+        update={update} t={t} lang={lang} toasts={toasts} onOpenBoard={(id) => { if (onOpenBoard) onOpenBoard(id); }} />
 
       {/* members */}
       <Modal open={membersOpen} onClose={() => setMembersOpen(false)} title={t('members')}>
@@ -755,7 +888,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
           {[[lang === 'ar' ? 'الحقول المخصصة' : 'Custom Fields', lang === 'ar' ? 'مدمجة — عرّف حقول من قايمة البورد' : 'Built in — define fields from the board menu', () => { setInfo(null); setFieldsOpen(true); }],
             [lang === 'ar' ? 'التقويم والتايم لاين ولوحة المعلومات' : 'Calendar, Timeline and Dashboard', lang === 'ar' ? 'مدمجة — تلات عروض فوق البورد' : 'Built in — three more views above the board', () => setView('calendar')],
             [lang === 'ar' ? 'الأتمتة (Butler)' : 'Automation (Butler)', lang === 'ar' ? 'مدمجة — قواعد على إضافة الكارت' : 'Built in — rules that run when a card is added', () => setInfo('automation')],
-            [lang === 'ar' ? 'تصدير للتقويم (.ics)' : 'Calendar export (.ics)', lang === 'ar' ? 'مدمج — نزّل مواعيد الكروت لأي تقويم' : 'Built in — take every dated card to any calendar', () => { setInfo(null); document.querySelector('.board-head .icon-btn[title]')?.click(); }],
+            [lang === 'ar' ? 'التقويم (.ics) ومزامنة' : 'Calendar (.ics) and sync', lang === 'ar' ? 'مدمج — تصدير ورابط اشتراك واستيراد' : 'Built in — export, subscribe and import', () => { setInfo(null); setCalendarOpen(true); }],
             [lang === 'ar' ? 'قوالب الكروت والبوردات' : 'Card and board templates', lang === 'ar' ? 'مدمجة — من قايمة البورد والبيانات' : 'Built in — from the board and data menus', () => setInfo('templates')],
             ['Google Drive / Slack / Jira', lang === 'ar' ? 'مش هتتعمل — محتاجة سيرفر وتكاملات خارجية' : 'Not planned — needs a server and external integrations', null]].map(([name, desc, run]) => (
             <button key={name} className="row" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)', textAlign: 'start', opacity: run ? 1 : .65 }}
@@ -886,9 +1019,13 @@ function addDays(n) {
 }
 
 /* ------------------------------------------------------------------ card tile */
-function CardTile({ card, list, board, t, lang, onOpen, onBeginDrag, onContextMenu, selected, onSelect }) {
+function CardTile({ card, list, board, t, lang, settings = {}, mirror, onOpen, onBeginDrag, onContextMenu, selected, onSelect }) {
   const state = dueState(card);
-  const doneChecks = card.checklist.filter(c => c.done).length;
+  const types = board.taskTypes || DEFAULT_TASK_TYPES;
+  const typeObj = card.typeId ? types.find(x => x.id === card.typeId) : null;
+  const aging = cardAgingLevel(card, settings);
+  const checkItems = [...(card.checklist || []), ...((card.checklists || []).flatMap(cl => cl.items || []))];
+  const doneChecks = checkItems.filter(c => c.done).length;
   const labels = card.labelIds.map(id => board.labels.find(l => l.id === id)).filter(Boolean);
   const members = (card.memberIds || []).map(id => (board.members || []).find(m => m.id === id)).filter(Boolean);
   const hasCover = !!(card.cover || card.coverImage);
@@ -897,7 +1034,7 @@ function CardTile({ card, list, board, t, lang, onOpen, onBeginDrag, onContextMe
     ? { backgroundImage: `linear-gradient(180deg, rgba(9,30,66,0) 30%, rgba(9,30,66,.75) 100%), url(${card.coverImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }
     : { background: card.cover });
   return (
-    <article className={cls('kcard', card.done && 'is-done', selected && 'is-selected', fullCover && 'is-cover-full')} data-item={card.id} style={fullCoverStyle}
+    <article className={cls('kcard', card.done && 'is-done', selected && 'is-selected', fullCover && 'is-cover-full', mirror && 'is-mirror', aging && ('aging-' + aging))} data-item={card.id} style={fullCoverStyle}
       onPointerDown={onBeginDrag} onClick={onOpen} onContextMenu={onContextMenu}>
       <button className={cls('card-select', selected && 'is-on')} title={t('select')}
         onPointerDown={(e) => e.stopPropagation()}
@@ -912,7 +1049,9 @@ function CardTile({ card, list, board, t, lang, onOpen, onBeginDrag, onContextMe
         </div>
       )}
       {(card.stickers || []).length > 0 && <div className="kcard-stickers">{card.stickers.map((st, i) => <span key={i}>{st}</span>)}</div>}
-      {card.type && <span className={cls('kcard-type', 'type-' + card.type)}>{card.type}</span>}
+      {typeObj ? <span className="kcard-type" style={{ background: typeObj.color }}>{typeObj.name[lang] || typeObj.name.ar}</span>
+        : card.type ? <span className={cls('kcard-type', 'type-' + card.type)}>{card.type}</span> : null}
+      {mirror && <div className="kcard-mirror"><Icon name="link" size={11} />{mirror.sourceBoardTitle}</div>}
       <div className="kcard-title">{card.title || '—'}</div>
       {card.mirrorOf?.cardId && (() => {
         const src = board.lists.flatMap(l => l.cards).find(c => c.id === card.mirrorOf.cardId);
@@ -926,9 +1065,11 @@ function CardTile({ card, list, board, t, lang, onOpen, onBeginDrag, onContextMe
         ) : null}
         {card.reminder ? <span className="ico" title="reminder"><Icon name="clock" /></span> : null}
         {(card.attachments || []).length > 0 ? <span className="ico"><Icon name="link" />{card.attachments.length}</span> : null}
-        {card.checklist.length > 0 ? <span className="ico"><Icon name="check" />{doneChecks}/{card.checklist.length}</span> : null}
+        {checkItems.length > 0 ? <span className="ico"><Icon name="check" />{doneChecks}/{checkItems.length}</span> : null}
         {card.desc ? <span className="ico"><Icon name="list" /></span> : null}
         {card.watching ? <span className="ico" title="watch"><Icon name="clock" /></span> : null}
+        {(card.votes || []).length > 0 ? <span className="ico" title="votes"><Icon name="star" />{card.votes.length}</span> : null}
+        {(card.mirrors || []).length > 0 ? <span className="ico" title="mirrors"><Icon name="link" />{card.mirrors.length}</span> : null}
         {members.length > 0 && <span className="kcard-members">{members.slice(0, 3).map(m => (
           <span key={m.id} className="avatar avatar-sm" style={{ background: m.color, width: 20, height: 20, fontSize: 9 }}>{m.initials}</span>
         ))}</span>}

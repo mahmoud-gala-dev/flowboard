@@ -1,0 +1,26 @@
+import { chromium } from 'playwright';
+const BASE='http://localhost:8765/flowboard/';
+const b = await chromium.launch(); const ctx = await b.newContext({viewport:{width:1440,height:900}});
+const page = await ctx.newPage(); page.setDefaultTimeout(6000);
+const errs=[]; page.on('pageerror',e=>errs.push(e.message)); page.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
+await page.goto(BASE,{waitUntil:'networkidle'}); await page.waitForTimeout(1000);
+await page.locator('.board-tile').first().click(); await page.waitForTimeout(800);
+// open a card and add a checklist item so there is body text to search
+await page.locator('.kcard').first().click(); await page.waitForTimeout(500);
+await page.locator('#cb-check-input').fill('كلمة سرية فريدة');
+await page.locator('#cb-check-input').press('Enter');
+await page.waitForTimeout(500);
+await page.locator('.cb-panel .cb-head-actions .icon-btn').last().click();
+await page.waitForTimeout(400);
+await page.locator('.tbar-search').click(); await page.waitForTimeout(300);
+await page.locator('.palette-input').fill('سرية');
+await page.waitForTimeout(500);
+const items = await page.locator('.palette-item').allInnerTexts();
+console.log('items:', JSON.stringify(items));
+console.log('marks:', await page.locator('.palette-item mark').count());
+await page.screenshot({path:'/downloads/shots/dbg-palette.png'});
+await page.keyboard.press('Enter');
+await page.waitForTimeout(1000);
+console.log('cb-panel count:', await page.locator('.cb-panel').count());
+console.log('errors:', errs.slice(0,5));
+await b.close();

@@ -8,10 +8,20 @@ import {
 } from '../shared/ui';
 import BoardView from './BoardView';
 import HomePage from './HomePage';
-import { seedBoard, newBoard, newList } from './seed';
+import { seedBoard, newBoard, newList, DEFAULT_TASK_TYPES } from './seed';
 import { BUILTIN_TEMPLATES, boardFromTemplate } from './templates';
 import { boardsToICS } from '../shared/ics';
 import { allBackgrounds, boardTileStyle, boardTextColor, TRELLO_PHOTOS, backgroundName } from './backgrounds';
+import BackupPanel from './BackupPanel';
+import InboxModal, { QuickCapture } from './InboxModal';
+import TemplatesPanel from './TemplatesPanel';
+import { addSnapshot, listSnapshots, stripSecrets } from '../shared/backup';
+import { collectDueReminders, dueTodayCards, fireNotification } from '../shared/notify';
+import { applyAutomations } from '../shared/butler';
+import ChatPanel from './ChatPanel';
+import WhiteboardPanel from './WhiteboardPanel';
+import CollectionsPanel from './CollectionsPanel';
+import { AiSettingsModal, AiBoardFromText, AskBoardModal } from './AiPanel';
 
 export default function BoardApp() {
   const [theme, setTheme] = useTheme();
@@ -30,6 +40,16 @@ export default function BoardApp() {
   const [appsOpen, setAppsOpen] = useState(false);
   const [labsOpen, setLabsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [wbOpen, setWbOpen] = useState(false);
+  const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiBoardOpen, setAiBoardOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [focusCard, setFocusCard] = useState(null);
   const [prof, setProf] = useState(null);
   const [actBoard, setActBoard] = useState('all');
   const [actQuery, setActQuery] = useState('');
@@ -51,7 +71,8 @@ export default function BoardApp() {
   useEffect(() => {
     const onKey = (e) => {
       const meta = e.ctrlKey || e.metaKey;
-      if (meta && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(v => !v); }
+      if (meta && e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); setQuickOpen(true); }
+      else if (meta && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(v => !v); }
       else if (meta && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         const tag = document.activeElement?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -107,6 +128,82 @@ export default function BoardApp() {
     return () => { clearTimeout(first); clearInterval(iv); };
   }, [ready, doc, toasts, lang]);
 
+  /* real reminders: browser notification + unread inbox entry */
+  useEffect(() => {
+    if (!ready || !doc) return;
+    let fired = new Set();
+    try { fired = new Set(JSON.parse(localStorage.getItem('flow-reminders-fired') || '[]')); } catch (e) {}
+    const tick = async () => {
+      const due = collectDueReminders(doc.boards, new Date(), fired);
+      if (!due.length) return;
+      due.forEach(r => fired.add(r.key));
+      try { localStorage.setItem('flow-reminders-fired', JSON.stringify([...fired].slice(-600))); } catch (e) {}
+      const items = due.map(r => ({
+        id: uid('ntf'),
+        at: new Date().toISOString(),
+        read: false,
+        kind: 'reminder',
+        title: (lang === 'ar' ? 'تذكير: ' : 'Reminder: ') + (r.card.title || '—'),
+        body: [r.board.title, r.list.name, r.card.due ? (lang === 'ar' ? 'استحقاق ' : 'due ') + r.card.due : ''].filter(Boolean).join(' · '),
+        boardId: r.board.id,
+        cardId: r.card.id,
+      }));
+      update(d => { d.notifications = [...items, ...(d.notifications || [])].slice(0, 100); }, { noHistory: true });
+      for (const it of items.slice(0, 3)) await fireNotification(it.title, it.body, it.id);
+      toasts.push(items[0].title);
+    };
+    const first = setTimeout(tick, 4000);
+    const iv = setInterval(tick, 30000);
+    return () => { clearTimeout(first); clearInterval(iv); };
+  }, [ready, doc, lang, toasts, update]);
+
+  /* due-today trigger runs the automations once a day */
+  useEffect(() => {
+    if (!ready || !doc) return;
+    const key = 'flow-due-ran-' + new Date().toISOString().slice(0, 10);
+    try { if (localStorage.getItem(key)) return; } catch (e) {}
+    const hits = dueTodayCards(doc.boards);
+    if (!hits.length) return;
+    try { localStorage.setItem(key, '1'); } catch (e) {}
+    update(d => {
+      hits.forEach((h) => {
+        const b = d.boards.find(x => x.id === h.board.id);
+        const l = b && b.lists.find(x => x.id === h.list.id);
+        const c = l && l.cards.find(x => x.id === h.card.id);
+        if (!b || !l || !c) return;
+        applyAutomations(b, { type: 'dueReached', card: JSON.parse(JSON.stringify(c)), listId: l.id });
+      });
+    }, { noHistory: true });
+  }, [ready, doc, update]);
+
+  /* automatic local snapshots: every edit (debounced) + one per day */
+  useEffect(() => {
+    if (!ready || !doc) return;
+    const timer = setTimeout(async () => {
+      await addSnapshot(doc, 'edit');
+      const today = new Date().toISOString().slice(0, 10);
+      const rows = await listSnapshots();
+      if (!rows.some(s => s.kind === 'daily' && String(s.at).slice(0, 10) === today)) await addSnapshot(doc, 'daily');
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [ready, doc]);
+
+  /* automatic JSON export on the configured interval */
+  useEffect(() => {
+    if (!ready || !doc) return;
+    const ae = doc.settings && doc.settings.autoExport;
+    if (!ae || !ae.enabled) return;
+    const days = Number(ae.days) || 7;
+    const last = ae.lastAt ? Date.parse(ae.lastAt) : 0;
+    if (last && Date.now() - last < days * 86400000) return;
+    const timer = setTimeout(() => {
+      downloadJSON(stripSecrets(doc), 'flowboard-auto-' + new Date().toISOString().slice(0, 10) + '.json');
+      update(d => { d.settings = { ...(d.settings || {}), autoExport: { ...ae, lastAt: new Date().toISOString() } }; }, { noHistory: true });
+      toasts.push(lang === 'ar' ? 'اتعمل تصدير JSON تلقائي' : 'Automatic JSON export done');
+    }, 9000);
+    return () => clearTimeout(timer);
+  }, [ready, doc, update, toasts, lang]);
+
   /* splash: hide as soon as the document is ready */
   useEffect(() => {
     if (!ready) return;
@@ -121,6 +218,7 @@ export default function BoardApp() {
 
   const profile = doc?.profile || { name: 'محمود', initials: 'م', color: '#0C66E4' };
   const settings = doc?.settings || {};
+  const unreadNotifs = (doc?.notifications || []).filter(n => !n.read).length;
   const dueSoon = useMemo(() => {
     const out = [];
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -149,15 +247,28 @@ export default function BoardApp() {
         const labelNames = (c.labelIds || []).map(id => (b.labels || []).find(x => x.id === id)).filter(Boolean)
           .map(x => x.name[lang] || x.name.ar).join(' ');
         const dueTag = !c.due ? 'due:none' : (c.due < new Date().toISOString().slice(0, 10) && !c.done ? 'due:overdue' : 'due:' + c.due);
+        const checkText = [...(c.checklist || []), ...((c.checklists || []).flatMap(cl => cl.items || []))].map(x => x.text).join(' ');
+        const commentText = (c.comments || []).map(x => x.text).join(' ');
+        const memberNames = (c.memberIds || []).map(id => ((b.members || []).find(m => m.id === id) || {}).initials || '').join(' ');
         items.push({
           id: c.id, label: c.title || '—', hint: `${b.title} · ${l.name}`, icon: 'list',
-          tags: [labelNames, 'list:' + l.name, 'board:' + b.title, c.done ? 'status:done' : 'status:open', dueTag].join(' '),
-          run: () => { setRoute(b.id); setTimeout(() => {}, 0); },
+          tags: [labelNames, 'list:' + l.name, 'board:' + b.title, c.done ? 'status:done' : 'status:open', dueTag, 'member:' + memberNames].join(' '),
+          search: [c.desc, checkText, commentText].filter(Boolean).join(' '),
+          run: () => { setRoute(b.id); setFocusCard({ boardId: b.id, cardId: c.id, at: Date.now() }); },
         });
       }));
     });
+    items.push({ id: 'cmd-inbox', label: lang === 'ar' ? 'صندوق الوارد' : 'Inbox', hint: lang === 'ar' ? 'أمر' : 'command', icon: 'inbox', run: () => setInboxOpen(true) });
+    items.push({ id: 'cmd-quick', label: lang === 'ar' ? 'التقاط سريع' : 'Quick capture', hint: 'Ctrl+Shift+N', icon: 'plus', run: () => setQuickOpen(true) });
+    items.push({ id: 'cmd-backup', label: lang === 'ar' ? 'النسخ الاحتياطي والمزامنة' : 'Backup and sync', hint: lang === 'ar' ? 'أمر' : 'command', icon: 'archive', run: () => setBackupOpen(true) });
+    items.push({ id: 'cmd-new', label: lang === 'ar' ? 'بورد جديد' : 'New board', hint: lang === 'ar' ? 'أمر' : 'command', icon: 'plus', run: () => setCreating(true) });
+    items.push({ id: 'cmd-chat', label: lang === 'ar' ? 'المحادثات وSyncUps' : 'Chat and SyncUps', hint: lang === 'ar' ? 'مساحة' : 'workspace', icon: 'inbox', run: () => setChatOpen(true) });
+    items.push({ id: 'cmd-wb', label: lang === 'ar' ? 'وايت بورد' : 'Whiteboards', hint: lang === 'ar' ? 'مساحة' : 'workspace', icon: 'image', run: () => setWbOpen(true) });
+    items.push({ id: 'cmd-col', label: lang === 'ar' ? 'المجموعات والـviews' : 'Collections and views', hint: lang === 'ar' ? 'مساحة' : 'workspace', icon: 'layers', run: () => setCollectionsOpen(true) });
+    items.push({ id: 'cmd-ai', label: lang === 'ar' ? 'إعدادات الذكاء الاصطناعي' : 'AI settings', hint: 'AI', icon: 'sparkle', run: () => setAiOpen(true) });
+    items.push({ id: 'cmd-aiboard', label: lang === 'ar' ? 'بورد من نص بالـAI' : 'Board from text (AI)', hint: 'AI', icon: 'sparkle', run: () => setAiBoardOpen(true) });
     return items;
-  }, [boards, t]);
+  }, [boards, t, lang]);
 
   
 function normalizeDoc(raw) {
@@ -197,6 +308,23 @@ function normalizeDoc(raw) {
   if (!data.workspace) data.workspace = { name: 'مساحة العمل' };
   if (!data.profile) data.profile = { name: 'محمود', initials: 'م', color: '#0C66E4' };
   if (!data.settings) data.settings = { compactCards: false, showCounts: true, colorblind: false };
+  if (!data.ai) data.ai = { key: '', model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1' };
+  if (!Array.isArray(data.collections)) data.collections = [];
+  if (!Array.isArray(data.workspaceViews)) data.workspaceViews = [];
+  if (!Array.isArray(data.savedSearches)) data.savedSearches = [];
+  if (!Array.isArray(data.workspaceTemplates)) data.workspaceTemplates = [];
+  if (!Array.isArray(data.whiteboards)) data.whiteboards = [];
+  if (!Array.isArray(data.syncups)) data.syncups = [];
+  if (!data.chat) data.chat = { channels: [], dms: [] };
+  data.boards.forEach((b) => {
+    if (!Array.isArray(b.taskTypes) || !b.taskTypes.length) b.taskTypes = DEFAULT_TASK_TYPES.map(x => ({ ...x }));
+    if (!Array.isArray(b.sprints)) b.sprints = [];
+    if (!b.workload) b.workload = { capacity: 10 };
+    (b.lists || []).forEach((l) => (l.cards || []).forEach((c) => {
+      if (!Array.isArray(c.mirrors)) c.mirrors = [];
+      if (!Array.isArray(c.votes)) c.votes = [];
+    }));
+  });
   if (!data.version) data.version = 1;
   return data;
 }
@@ -273,6 +401,16 @@ function normalizeDoc(raw) {
             <span className="tbar-word">Flowboard</span>
           </button>
           <button className="tbar-item" onClick={() => setAppsOpen(true)}><Icon name="layers" size={15} />{t('applications')}</button>
+          <button className="tbar-item" onClick={(e) => menu.open(e, [
+            { label: lang === 'ar' ? 'مساحة العمل' : 'Workspace' },
+            { label: lang === 'ar' ? 'المحادثات وSyncUps' : 'Chat and SyncUps', icon: 'inbox', onClick: () => setChatOpen(true) },
+            { label: lang === 'ar' ? 'وايت بورد' : 'Whiteboards', icon: 'image', onClick: () => setWbOpen(true) },
+            { label: lang === 'ar' ? 'المجموعات والـviews' : 'Collections and views', icon: 'layers', onClick: () => setCollectionsOpen(true) },
+            '-',
+            { label: lang === 'ar' ? 'بورد من نص (AI)' : 'Board from text (AI)', icon: 'sparkle', onClick: () => setAiBoardOpen(true) },
+            { label: lang === 'ar' ? 'اسأل البورد (AI)' : 'Ask the board (AI)', icon: 'sparkle', onClick: () => (board ? setAskOpen(true) : setRoute(boards[0]?.id || '')) },
+            { label: lang === 'ar' ? 'إعدادات الذكاء الاصطناعي' : 'AI settings', icon: 'settings', onClick: () => setAiOpen(true) },
+          ])}><Icon name="sparkle" size={15} />{lang === 'ar' ? 'المساحة' : 'Workspace'}</button>
 
           <div className="tbar-spacer" />
 
@@ -281,9 +419,12 @@ function normalizeDoc(raw) {
             <span className="truncate">{t('search')}</span>
           </button>
           <button className="tbar-create" onClick={() => setCreating(true)}><Icon name="plus" size={15} />{lang === 'ar' ? 'إنشاء' : 'Create'}</button>
-          <button className="tbar-icon" title={t('notifications')} onClick={() => setNotifOpen(true)}>
+          <button className="tbar-icon" title={t('notifications')} onClick={() => setInboxOpen(true)}>
             <Icon name="inbox" size={17} />
-            {dueSoon.length > 0 && <span className="tbar-badge">{dueSoon.length}</span>}
+            {unreadNotifs > 0 && <span className="tbar-badge">{unreadNotifs}</span>}
+          </button>
+          <button className="tbar-icon" title={lang === 'ar' ? 'التقاط سريع (Ctrl+Shift+N)' : 'Quick capture (Ctrl+Shift+N)'} onClick={() => setQuickOpen(true)}>
+            <Icon name="plus" size={17} />
           </button>
           <button className="tbar-avatar" title={t('profile')} style={{ background: profile.color }}
             onClick={(e) => menu.open(e, [
@@ -322,6 +463,14 @@ function normalizeDoc(raw) {
             onSearch={() => setPaletteOpen(true)}
             onHelp={() => setHelpOpen(true)}
             onSettings={() => setSettingsOpen(true)}
+            focusCard={focusCard}
+            onOpenBoard={(id) => setRoute(id)}
+            onFocusCard={(boardId, cardId) => { setRoute(boardId); setFocusCard({ boardId, cardId, at: Date.now() }); }}
+            onAiSettings={() => setAiOpen(true)}
+            onAskBoard={() => setAskOpen(true)}
+            onAiBoard={() => setAiBoardOpen(true)}
+            onOpenChat={() => setChatOpen(true)}
+            onOpenWhiteboards={() => setWbOpen(true)}
           />
         ) : (
           <HomePage
@@ -341,6 +490,9 @@ function normalizeDoc(raw) {
             onOpenCards={() => setCardsOpen(true)}
             onOpenApps={() => setAppsOpen(true)}
             onOpenLabs={() => setLabsOpen(true)}
+            onOpenCollections={() => setCollectionsOpen(true)}
+            onOpenChat={() => setChatOpen(true)}
+            onOpenWhiteboards={() => setWbOpen(true)}
           />
         )}
 
@@ -486,6 +638,19 @@ function normalizeDoc(raw) {
               <button className={cls('switch', settings.colorblind && 'on')}
                 onClick={() => update(d => { d.settings = { ...(d.settings || {}), colorblind: !settings.colorblind }; })} />
             </div>
+            <div className="row-between">
+              <div>
+                <div className="small bold">{lang === 'ar' ? 'تقادم الكروت' : 'Card aging'}</div>
+                <div className="tiny muted">{lang === 'ar' ? 'الكارت القديم يبهت وبيبان عليه لون تحذير' : 'Stale cards fade and show a warning tint'}</div>
+              </div>
+              <select className="select input-sm" value={settings.cardAging || 'off'}
+                onChange={e => update(d => { d.settings = { ...(d.settings || {}), cardAging: e.target.value }; })}>
+                <option value="off">{lang === 'ar' ? 'مقفول' : 'Off'}</option>
+                <option value="week">{lang === 'ar' ? 'أسبوع' : '1 week'}</option>
+                <option value="2weeks">{lang === 'ar' ? 'أسبوعين' : '2 weeks'}</option>
+                <option value="month">{lang === 'ar' ? 'شهر' : '1 month'}</option>
+              </select>
+            </div>
           </div>
         </Modal>
 
@@ -502,6 +667,9 @@ function normalizeDoc(raw) {
             </div>
             <div className="divider" />
             <div className="row wrap" style={{ gap: 8 }}>
+              <button className="btn btn-sm" onClick={() => { setSettingsOpen(false); setBackupOpen(true); }}><Icon name="archive" size={14} />{lang === 'ar' ? 'النسخ الاحتياطي والمزامنة' : 'Backup and sync'}</button>
+              <button className="btn btn-sm" onClick={() => { setSettingsOpen(false); setInboxOpen(true); }}><Icon name="inbox" size={14} />{lang === 'ar' ? 'صندوق الوارد' : 'Inbox'}</button>
+              <button className="btn btn-sm" onClick={() => { setSettingsOpen(false); setAiOpen(true); }}><Icon name="sparkle" size={14} />{lang === 'ar' ? 'الذكاء الاصطناعي' : 'AI'}</button>
               <button className="btn btn-sm" onClick={() => {
                 const ics = boardsToICS(doc.boards || [], lang);
                 const blob = new Blob([ics], { type: 'text/calendar' });
@@ -581,49 +749,24 @@ function normalizeDoc(raw) {
           </div>
         </Modal>
 
-        <Modal open={tplOpen} onClose={() => setTplOpen(false)} title={lang === 'ar' ? 'قوالب البوردات' : 'Board templates'} size="sm"
-          footer={<>
-            <button className="btn" onClick={() => { setTplOpen(false); }}>{t('close')}</button>
-            <button className="btn btn-primary" onClick={() => {
-              if (!doc.boards?.length) return;
-              update(d => { d.boardTemplates = [...(d.boardTemplates || []), { id: 'bt-' + Math.random().toString(36).slice(2, 8), name: d.boards[0].title, board: JSON.parse(JSON.stringify(d.boards[0])) }]; });
-              toasts.push(lang === 'ar' ? 'اتحفظ كقالب' : 'Saved as template');
-            }}>{lang === 'ar' ? 'احفظ البورد الحالي كقالب' : 'Save current board as template'}</button>
-          </>}>
-          <div className="col" style={{ gap: 8 }}>
-            <div className="label">{t('board_templates')}</div>
-            <div className="tpl-grid">
-              {BUILTIN_TEMPLATES.map(tp => (
-                <button key={tp.id} className="tpl-card" onClick={() => {
-                  const nb = boardFromTemplate(tp.id, lang);
-                  update(d => { d.boards.unshift(nb); });
-                  setTplOpen(false); setRoute(nb.id);
-                }}>
-                  <span className="tpl-card-name">{tp.name[lang] || tp.name.ar}</span>
-                  <span className="tpl-card-desc">{tp.desc[lang] || tp.desc.ar}</span>
-                </button>
-              ))}
-            </div>
-            <div className="label mt-2">{lang === 'ar' ? 'قوالبي' : 'My templates'}</div>
-            {!(doc.boardTemplates || []).length && <div className="small muted">{lang === 'ar' ? 'مفيش قوالب محفوظة لسه.' : 'No saved templates yet.'}</div>}
-            {(doc.boardTemplates || []).map(tp => (
-              <div key={tp.id} className="row-between">
-                <span className="small">{tp.name}</span>
-                <span className="row" style={{ gap: 6 }}>
-                  <button className="btn btn-sm" onClick={() => {
-                    const nb = JSON.parse(JSON.stringify(tp.board));
-                    nb.id = 'b-' + Math.random().toString(36).slice(2, 9);
-                    nb.title = tp.name + ' ' + (lang === 'ar' ? 'نسخة' : 'copy');
-                    nb.lists = (nb.lists || []).map(l => ({ ...l, id: 'l-' + Math.random().toString(36).slice(2, 9), cards: (l.cards || []).map(c => ({ ...c, id: 'c-' + Math.random().toString(36).slice(2, 9) })) }));
-                    update(d => { d.boards.unshift(nb); });
-                    setTplOpen(false); setRoute(nb.id);
-                  }}>{lang === 'ar' ? 'بورد جديد' : 'New board'}</button>
-                  <button className="icon-btn" style={{ width: 24, height: 24 }} onClick={() => update(d => { d.boardTemplates = d.boardTemplates.filter(x => x.id !== tp.id); })}><Icon name="x" size={12} /></button>
-                </span>
-              </div>
-            ))}
-          </div>
-        </Modal>
+        <TemplatesPanel open={tplOpen} onClose={() => setTplOpen(false)} doc={doc} board={board} update={update}
+          t={t} lang={lang} toasts={toasts} onOpenBoard={(id) => { setRoute(id); setTplOpen(false); }} />
+
+        <BackupPanel open={backupOpen} onClose={() => setBackupOpen(false)} doc={doc} replace={replace} update={update}
+          t={t} lang={lang} toasts={toasts} />
+
+        <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} doc={doc} update={update} lang={lang} toasts={toasts} />
+        <WhiteboardPanel open={wbOpen} onClose={() => setWbOpen(false)} doc={doc} update={update} lang={lang} toasts={toasts} />
+        <CollectionsPanel open={collectionsOpen} onClose={() => setCollectionsOpen(false)} doc={doc} update={update} t={t} lang={lang} toasts={toasts}
+          onOpenCard={(boardId, cardId) => { setCollectionsOpen(false); setRoute(boardId); setFocusCard({ boardId, cardId, at: Date.now() }); }}
+          onCreateBoard={(id) => { setCollectionsOpen(false); setRoute(id); }} />
+        <AiSettingsModal open={aiOpen} onClose={() => setAiOpen(false)} doc={doc} update={update} lang={lang} toasts={toasts} />
+        <AiBoardFromText open={aiBoardOpen} onClose={() => setAiBoardOpen(false)} doc={doc} update={update} lang={lang} toasts={toasts} onOpenBoard={(id) => setRoute(id)} />
+        <AskBoardModal open={askOpen} onClose={() => setAskOpen(false)} doc={doc} board={board} lang={lang} />
+        <InboxModal open={inboxOpen} onClose={() => setInboxOpen(false)} doc={doc} update={update} t={t} lang={lang} toasts={toasts}
+          onOpenCard={(boardId, cardId) => { setInboxOpen(false); setRoute(boardId); setFocusCard({ boardId, cardId, at: Date.now() }); }} />
+
+        <QuickCapture open={quickOpen} onClose={() => setQuickOpen(false)} doc={doc} update={update} t={t} lang={lang} toasts={toasts} />
 
         {installEvt && !installHidden && (
           <div className="install-banner" role="dialog" aria-label={t('install_app')}>

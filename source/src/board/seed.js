@@ -29,6 +29,12 @@ export const REMINDERS = [
   { id: '2d', ar: 'قبل يومين', en: '2 days before' },
 ];
 
+export const DEFAULT_TASK_TYPES = [
+  { id: 'tt-task', name: { ar: 'مهمة', en: 'Task' }, color: '#579DFF', icon: 'list' },
+  { id: 'tt-bug', name: { ar: 'خطأ', en: 'Bug' }, color: '#F87168', icon: 'alert' },
+  { id: 'tt-story', name: { ar: 'قصة', en: 'Story' }, color: '#4BCE97', icon: 'flag' },
+];
+
 export function newCard(title, extra = {}) {
   return {
     id: uid('c'),
@@ -39,8 +45,10 @@ export function newCard(title, extra = {}) {
     checklist: [],
     start: null,
     due: null,
+    dueTime: null,
     dueComplete: false,
     reminder: null,
+    checklists: [],
     done: false,
     completedAt: null,
     cover: null,
@@ -49,6 +57,15 @@ export function newCard(title, extra = {}) {
     attachments: [],
     fields: {},
     actions: [],
+    votes: [],
+    mirrors: [],
+    stickers: [],
+    points: null,
+    location: null,
+    embed: null,
+    typeId: null,
+    sprintId: null,
+    updatedAt: new Date().toISOString(),
     createdAt: new Date().toISOString(),
     ...extra,
   };
@@ -79,6 +96,13 @@ export function newBoard(title, desc, backgroundId) {
       { id: 'cf-date', name: { ar: 'تاريخ المراجعة', en: 'Review date' }, type: 'date' },
     ],
     templates: [],
+    taskTypes: [
+      { id: 'tt-task', name: { ar: 'مهمة', en: 'Task' }, color: '#579DFF', icon: 'list' },
+      { id: 'tt-bug', name: { ar: 'خطأ', en: 'Bug' }, color: '#F87168', icon: 'alert' },
+      { id: 'tt-story', name: { ar: 'قصة', en: 'Story' }, color: '#4BCE97', icon: 'flag' },
+    ],
+    sprints: [],
+    workload: { capacity: 10 },
     rules: { autoDue: false, autoArchive: false },
     lists: [],
     archive: { cards: [], lists: [] },

@@ -9,6 +9,7 @@ export default function HomePage({
   doc, boards, update, t, lang, toasts, confirm, menu,
   onOpenBoard, onNewBoard, onOpenSettings, onExportTrello, onExportJSON, onImportJSON,
   onOpenProfile, onOpenActivity, onOpenCards, onOpenApps, onOpenLabs,
+  onOpenCollections, onOpenChat, onOpenWhiteboards,
 }) {
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('recent');
@@ -97,6 +98,9 @@ export default function HomePage({
           <button className="side-item" onClick={onOpenSettings}><Icon name="settings" size={15} />{t('settings')}</button>
           <button className="side-item" onClick={onOpenApps}><Icon name="layers" size={15} />{t('applications')}</button>
           <button className="side-item" onClick={onOpenLabs}><Icon name="sparkle" size={15} />{t('labs')}</button>
+          <button className="side-item" onClick={onOpenCollections}><Icon name="layers" size={15} />{lang === 'ar' ? 'المجموعات والـviews' : 'Collections and views'}</button>
+          <button className="side-item" onClick={onOpenChat}><Icon name="inbox" size={15} />{lang === 'ar' ? 'المحادثات وSyncUps' : 'Chat and SyncUps'}</button>
+          <button className="side-item" onClick={onOpenWhiteboards}><Icon name="image" size={15} />{lang === 'ar' ? 'وايت بورد' : 'Whiteboards'}</button>
         </div>
 
         <div className="side-block">
@@ -164,6 +168,23 @@ export default function HomePage({
             )}
             {shown.length === 0 && <div className="home-empty-filter">{t('no_results')}</div>}
           </>
+        )}
+
+        {(doc.collections || []).length > 0 && (
+          <div className="home-collections">
+            {(doc.collections || []).map(c => {
+              const list = open.filter(b => (c.boardIds || []).includes(b.id));
+              if (!list.length) return null;
+              return (
+                <section className="home-section" key={c.id}>
+                  <div className="home-section-head" style={{ color: c.color }}><Icon name="layers" size={15} />{c.name}</div>
+                  <div className="board-grid">
+                    {list.map(b => <Tile key={b.id} b={b} />)}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
         )}
 
         <button className="home-link" onClick={() => setClosedOpen(true)}>{t('view_closed_boards')}</button>

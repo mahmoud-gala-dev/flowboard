@@ -209,6 +209,32 @@ export function useConfirm() {
 }
 
 /* ------------------------------------------------------------------ palette */
+function snippetFor(it, q) {
+  const source = String(it.search || '');
+  const words = String(q || '').trim().split(/\s+/).filter(w => w && !w.includes(':'));
+  if (!source || !words.length) return '';
+  const lower = source.toLowerCase();
+  const hits = words.map(w => lower.indexOf(w.toLowerCase())).filter(i => i >= 0).sort((a, b) => a - b);
+  if (!hits.length) return '';
+  const from = Math.max(0, hits[0] - 28);
+  return (from ? '…' : '') + source.slice(from, hits[0] + 70);
+}
+
+function Highlight({ text, q }) {
+  const source = String(text || '');
+  const words = String(q || '').trim().split(/\s+/).filter(w => w && !w.includes(':'));
+  if (!words.length) return source;
+  const safe = words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const parts = source.split(new RegExp('(' + safe + ')', 'gi'));
+  return (
+    <>
+      {parts.map((p, i) => (words.some(w => p.toLowerCase() === w.toLowerCase())
+        ? <mark key={i} className="hl">{p}</mark>
+        : <span key={i}>{p}</span>))}
+    </>
+  );
+}
+
 export function CommandPalette({ open, onClose, items, placeholder, emptyText }) {
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
@@ -222,9 +248,9 @@ export function CommandPalette({ open, onClose, items, placeholder, emptyText })
       if (m) ops[m[1]] = m[2]; else if (tok) words.push(tok);
     });
     return items.filter(it => {
-      const hay = (it.label + ' ' + (it.hint || '')).toLowerCase();
+      const hay = (it.label + ' ' + (it.hint || '') + ' ' + (it.search || '')).toLowerCase();
       if (words.length && !words.every(w => hay.includes(w))) return false;
-      const tags = (it.tags || []).join(' ').toLowerCase();
+      const tags = (Array.isArray(it.tags) ? it.tags.join(' ') : String(it.tags || '')).toLowerCase();
       return Object.entries(ops).every(([k, v]) => tags.includes(k + ':' + v) || tags.includes(v));
     }).slice(0, 30);
   }, [q, items]);
@@ -251,8 +277,9 @@ export function CommandPalette({ open, onClose, items, placeholder, emptyText })
             <div key={it.id || i} className={cls('palette-item', i === idx && 'is-active')}
               onMouseEnter={() => setIdx(i)} onClick={() => run(it)}>
               <Icon name={it.icon || 'search'} />
-              <span className="truncate">{it.label}</span>
-              {it.hint ? <span className="where">{it.hint}</span> : null}
+              <span className="truncate"><Highlight text={it.label} q={q} /></span>
+              {snippetFor(it, q) ? <span className="palette-snippet truncate"><Highlight text={snippetFor(it, q)} q={q} /></span> : null}
+              {it.hint ? <span className="where"><Highlight text={it.hint} q={q} /></span> : null}
             </div>
           ))}
         </div>
