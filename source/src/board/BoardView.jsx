@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, cls, Modal, EmptyState, Checkbox, Progress } from '../shared/ui';
 import { useDnd } from '../shared/dnd';
-import { newCard, newList, LIST_COLORS, COVERS, BOARD_COLORS, dueState, REMINDERS } from './seed';
+import { newCard, newList, LIST_COLORS, COVERS, dueState, REMINDERS } from './seed';
+import {
+  backgroundStyle, boardTextColor, boardTextMode, allBackgrounds, backgroundName,
+  resolveBoardBackground, TRELLO_PHOTOS, TRELLO_SOLIDS, TRELLO_GRADIENTS,
+} from './backgrounds';
 import { uid, fmtDate, downloadJSON, todayISO } from '../shared/store';
 
 const TODAY = () => todayISO();
@@ -12,7 +16,9 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
   const [composer, setComposer] = useState(null);
   const [addingList, setAddingList] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
-  const [info, setInfo] = useState(null);            // 'settings' | 'share' | 'automation' | 'powerups' | 'filters' | 'templates'
+  const [info, setInfo] = useState(null);            // 'background' | 'share' | 'automation' | 'powerups' | 'filters' | 'templates'
+  const [bgTab, setBgTab] = useState('colors');      // 'colors' | 'photos' | 'custom'
+  const bgFileRef = useRef(null);
   const [view, setView] = useState('board');         // 'board' | 'table'
   const [query, setQuery] = useState('');
   const [fLabels, setFLabels] = useState([]);
@@ -25,6 +31,23 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
 
   const B = (d) => d.boards.find(b => b.id === board.id);
   const me = board.members?.[0];
+
+  /* ---------------- background ---------------- */
+  const bgStyle = backgroundStyle(board);
+  const bgFg = boardTextColor(board);
+  const bgMode = boardTextMode(board);
+  const bg = resolveBoardBackground(board);
+  const setBackground = (id, extra = {}) => patchBoard({ background: id, backgroundImage: null, ...extra });
+  const onBgUpload = (file) => {
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) { toasts.push(lang === 'ar' ? 'الصورة أكبر من 4 ميجا' : 'Image is larger than 4 MB'); return; }
+    const fr = new FileReader();
+    fr.onload = () => {
+      patchBoard({ background: 'custom', backgroundImage: String(fr.result), backgroundText: board.backgroundText || 'light', backgroundTile: false });
+      toasts.push(lang === 'ar' ? 'الخلفية اتغيّرت' : 'Background updated');
+    };
+    fr.readAsDataURL(file);
+  };
 
   /* ---------------- board ops ---------------- */
   const patchBoard = (patch, opts) => update(d => { Object.assign(B(d), patch); }, opts);
@@ -203,8 +226,8 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
   const totalCards = board.lists.reduce((n, l) => n + l.cards.length, 0);
 
   return (
-    <div className="main">
-      <div className="board-head" style={{ background: board.color }}>
+    <div className={cls('main', 'board-on-' + bgMode)} style={{ ...bgStyle, '--board-fg': bgFg }}>
+      <div className="board-head">
         <button className="icon-btn" onClick={onBack} title={t('boards')}><Icon name="chevron" style={{ transform: lang === 'ar' ? 'rotate(180deg)' : 'none' }} /></button>
         <input className="board-title-input" value={board.title} onChange={e => patchBoard({ title: e.target.value }, { noHistory: true })} />
         <button className={cls('icon-btn', board.starred && 'is-active')} onClick={() => patchBoard({ starred: !board.starred })} title={t('star')}><Icon name="star" /></button>
@@ -234,7 +257,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
         <button className="icon-btn" title={t('menu')} onClick={(e) => menu.open(e, [
           { label: board.title },
           { label: t('add_list'), icon: 'plus', onClick: () => setAddingList(true) },
-          { label: t('board_color'), icon: 'sparkle', onClick: () => setInfo('settings') },
+          { label: t('change_background'), icon: 'image', onClick: () => setInfo('background') },
           { label: lang === 'ar' ? 'قوالب الكروت' : 'Card templates', icon: 'copy', onClick: () => setInfo('templates') },
           { label: t('archived_items'), icon: 'archive', onClick: () => setArchiveOpen(true) },
           '-',
@@ -258,7 +281,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
       )}
 
       {view === 'board' ? (
-        <div className="board-canvas" ref={canvasRef} data-scroller onPointerDown={onCanvasDown} style={{ background: board.color }}>
+        <div className="board-canvas" ref={canvasRef} data-scroller onPointerDown={onCanvasDown}>
           {board.lists.map((list, li) => {
             const hintIndex = dnd.hintFor('cards', list.id);
             const listHint = dnd.hintFor('lists', 'lists');
@@ -552,11 +575,86 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
       </Modal>
 
       {/* settings */}
-      <Modal open={info === 'settings'} onClose={() => setInfo(null)} title={t('board_color')}>
-        <div className="row wrap" style={{ paddingBottom: 14 }}>
-          {BOARD_COLORS.map(c => (
-            <button key={c.id} onClick={() => patchBoard({ color: c.css })} style={{ width: 84, height: 52, borderRadius: 10, background: c.css, border: board.color === c.css ? '2px solid var(--text)' : '2px solid transparent' }} />
-          ))}
+      {/* change background */}
+      <Modal open={info === 'background'} onClose={() => setInfo(null)} title={t('change_background')} size="lg">
+        <div className="col" style={{ gap: 14, paddingBottom: 16 }}>
+          <div className="segmented" style={{ alignSelf: 'flex-start' }}>
+            {[['colors', t('bg_colors')], ['photos', t('bg_photos')], ['custom', t('bg_custom')]].map(([id, label]) => (
+              <button key={id} className={cls(bgTab === id && 'is-active')} onClick={() => setBgTab(id)}>{label}</button>
+            ))}
+          </div>
+
+          {bgTab === 'colors' && (
+            <>
+              <div>
+                <div className="label mb-2">{t('bg_gradients')}</div>
+                <div className="bg-pick-grid">
+                  {TRELLO_GRADIENTS.map(c => (
+                    <button key={c.id} title={backgroundName(c.id, lang)} onClick={() => setBackground(c.id)}
+                      className={cls('bg-swatch', board.background === c.id && 'is-on')}
+                      style={{ background: `linear-gradient(180deg, ${c.top}, ${c.bottom})` }} />
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="label mb-2">{t('bg_solids')}</div>
+                <div className="bg-pick-grid">
+                  {TRELLO_SOLIDS.map(c => (
+                    <button key={c.id} title={backgroundName(c.id, lang)} onClick={() => setBackground(c.id)}
+                      className={cls('bg-swatch', board.background === c.id && 'is-on')}
+                      style={{ background: c.hex }} />
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {bgTab === 'photos' && (
+            <div className="bg-photo-grid">
+              {TRELLO_PHOTOS.map(p => (
+                <button key={p.id} title={backgroundName(p.id, lang)} onClick={() => setBackground(p.id)}
+                  className={cls('bg-photo', board.background === p.id && 'is-on')}
+                  style={{ backgroundImage: `url(${p.src})` }}>
+                  <span className="bg-photo-name">{backgroundName(p.id, lang)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {bgTab === 'custom' && (
+            <div className="col" style={{ gap: 12 }}>
+              <div className="small muted">{t('bg_custom_hint')}</div>
+              <div className="row wrap">
+                <button className="btn" onClick={() => bgFileRef.current?.click()}><Icon name="upload" size={15} />{t('bg_upload')}</button>
+                <input ref={bgFileRef} type="file" accept="image/*" hidden onChange={e => { onBgUpload(e.target.files?.[0]); e.target.value = ''; }} />
+                {board.background === 'custom' && (
+                  <button className="btn btn-ghost" onClick={() => setBackground('blue')}><Icon name="trash" size={15} />{t('bg_remove')}</button>
+                )}
+              </div>
+              {board.background === 'custom' && board.backgroundImage && (
+                <div className="bg-preview" style={{ backgroundImage: `url(${board.backgroundImage})` }} />
+              )}
+            </div>
+          )}
+
+          {(bg.type === 'photo' || bg.type === 'custom') && (
+            <div className="bg-options">
+              <div className="row-between">
+                <span className="small">{t('bg_fill')}</span>
+                <div className="segmented">
+                  <button className={cls(!board.backgroundTile && 'is-active')} onClick={() => patchBoard({ backgroundTile: false })}>{t('bg_cover_mode')}</button>
+                  <button className={cls(board.backgroundTile && 'is-active')} onClick={() => patchBoard({ backgroundTile: true })}>{t('bg_tile')}</button>
+                </div>
+              </div>
+              <div className="row-between">
+                <span className="small">{t('bg_text')}</span>
+                <div className="segmented">
+                  <button className={cls(bgMode === 'light' && 'is-active')} onClick={() => patchBoard({ backgroundText: 'light' })}>{t('bg_light_text')}</button>
+                  <button className={cls(bgMode === 'dark' && 'is-active')} onClick={() => patchBoard({ backgroundText: 'dark' })}>{t('bg_dark_text')}</button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
     </div>
@@ -575,16 +673,21 @@ function CardTile({ card, list, board, t, lang, onOpen, onBeginDrag, onContextMe
   const doneChecks = card.checklist.filter(c => c.done).length;
   const labels = card.labelIds.map(id => board.labels.find(l => l.id === id)).filter(Boolean);
   const members = (card.memberIds || []).map(id => (board.members || []).find(m => m.id === id)).filter(Boolean);
+  const hasCover = !!(card.cover || card.coverImage);
+  const fullCover = hasCover && card.coverSize === 'full';
+  const fullCoverStyle = !fullCover ? undefined : (card.coverImage
+    ? { backgroundImage: `linear-gradient(180deg, rgba(9,30,66,0) 30%, rgba(9,30,66,.75) 100%), url(${card.coverImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    : { background: card.cover });
   return (
-    <article className={cls('kcard', card.done && 'is-done', selected && 'is-selected')} data-item={card.id}
+    <article className={cls('kcard', card.done && 'is-done', selected && 'is-selected', fullCover && 'is-cover-full')} data-item={card.id} style={fullCoverStyle}
       onPointerDown={onBeginDrag} onClick={onOpen} onContextMenu={onContextMenu}>
       <button className={cls('card-select', selected && 'is-on')} title={t('select')}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); onSelect(); }}>
         <Icon name="check" size={11} />
       </button>
-      {card.coverImage ? <div className="kcard-cover" style={{ backgroundImage: `url(${card.coverImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
-        : card.cover ? <div className="kcard-cover" style={{ background: card.cover }} /> : null}
+      {!fullCover && (card.coverImage ? <div className="kcard-cover" style={{ backgroundImage: `url(${card.coverImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
+        : card.cover ? <div className="kcard-cover" style={{ background: card.cover }} /> : null)}
       {labels.length > 0 && (
         <div className="kcard-labels">
           {labels.map(l => <span key={l.id} className="tag" style={{ background: l.color }}>{l.name[lang] || l.name.ar}</span>)}
@@ -814,9 +917,23 @@ function CardModal({ card, list, board, t, lang, onClose, onChange, onArchive, o
             {COVERS.map(c => (
               <button key={c} onClick={() => onChange({ cover: c, coverImage: null })} style={{ width: 26, height: 22, borderRadius: 6, background: c, border: card.cover === c ? '2px solid var(--text)' : '2px solid transparent' }} />
             ))}
-            <div className="row" style={{ marginInlineStart: 8 }}>
-              <input className="input input-sm" placeholder={L('رابط صورة', 'Image URL')} value={imgUrl} onChange={e => setImgUrl(e.target.value)} style={{ width: 190 }} />
-              <button className="btn btn-sm" onClick={() => onChange({ coverImage: imgUrl.trim() || null, cover: null }, { log: L('غيّر الغلاف', 'changed cover') })}>{t('save')}</button>
+          </div>
+          <div className="bg-photo-grid mt-2">
+            {TRELLO_PHOTOS.map(p => (
+              <button key={p.id} className={cls('bg-photo bg-photo-sm', card.coverImage === p.src && 'is-on')}
+                title={backgroundName(p.id, lang)} style={{ backgroundImage: `url(${p.src})` }}
+                onClick={() => onChange({ coverImage: p.src, cover: null }, { log: L('غيّر الغلاف', 'changed cover') })} />
+            ))}
+          </div>
+          <div className="row wrap mt-2">
+            <input className="input input-sm" placeholder={L('رابط صورة', 'Image URL')} value={imgUrl} onChange={e => setImgUrl(e.target.value)} style={{ width: 190 }} />
+            <button className="btn btn-sm" onClick={() => onChange({ coverImage: imgUrl.trim() || null, cover: null }, { log: L('غيّر الغلاف', 'changed cover') })}>{t('save')}</button>
+          </div>
+          <div className="row-between mt-2">
+            <span className="small muted">{t('bg_size')}</span>
+            <div className="segmented">
+              <button className={cls((card.coverSize || 'half') === 'half' && 'is-active')} onClick={() => onChange({ coverSize: 'half' })}>{t('cover_half')}</button>
+              <button className={cls(card.coverSize === 'full' && 'is-active')} onClick={() => onChange({ coverSize: 'full' })}>{t('cover_full')}</button>
             </div>
           </div>
         </div>

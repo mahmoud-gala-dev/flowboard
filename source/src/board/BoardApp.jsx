@@ -7,7 +7,8 @@ import {
   CommandPalette, Modal, EmptyState, ThemeToggle, LangToggle,
 } from '../shared/ui';
 import BoardView from './BoardView';
-import { seedBoard, newBoard, BOARD_COLORS, newList } from './seed';
+import { seedBoard, newBoard, newList } from './seed';
+import { allBackgrounds, boardTileStyle, boardTextColor, TRELLO_PHOTOS, backgroundName } from './backgrounds';
 
 export default function BoardApp() {
   const [theme, setTheme] = useTheme();
@@ -19,7 +20,7 @@ export default function BoardApp() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [tplOpen, setTplOpen] = useState(false);
-  const [draft, setDraft] = useState({ title: '', desc: '', color: BOARD_COLORS[0].id });
+  const [draft, setDraft] = useState({ title: '', desc: '', background: 'grad-blue' });
   const fileRef = useRef(null);
   const toasts = useToasts();
   const confirm = useConfirm();
@@ -70,7 +71,11 @@ function normalizeDoc(raw) {
     id: b.id || 'b-' + Math.random().toString(36).slice(2, 9),
     title: b.title || b.name || 'بورد',
     desc: b.desc || '',
-    color: b.color || 'indigo',
+    background: b.background || (b.color ? undefined : 'grad-blue'),
+    backgroundText: b.backgroundText || null,
+    backgroundTile: !!b.backgroundTile,
+    backgroundImage: b.backgroundImage || null,
+    color: b.color || undefined,
     starred: !!b.starred,
     labels: Array.isArray(b.labels) ? b.labels : [],
     rules: b.rules || {},
@@ -82,7 +87,7 @@ function normalizeDoc(raw) {
       color: l.color || '#8b93a1',
       collapsed: !!l.collapsed,
       cards: (Array.isArray(l.cards) ? l.cards : []).map((c) => ({
-        desc: '', labelIds: [], checklist: [], due: null, done: false, cover: null, stickers: [], customFields: {}, comments: [], attachments: [], activity: [],
+        desc: '', due: null, done: false, cover: null, coverSize: 'half', stickers: [], customFields: {}, comments: [], attachments: [], activity: [],
         ...c,
         id: c.id || 'c-' + Math.random().toString(36).slice(2, 9),
         title: c.title || c.name || '',
@@ -96,11 +101,11 @@ function normalizeDoc(raw) {
 }
 
   const createBoard = () => {
-    const nb = newBoard(draft.title.trim() || (lang === 'ar' ? 'بورد جديد' : 'Untitled board'), draft.desc.trim(), draft.color);
+    const nb = newBoard(draft.title.trim() || (lang === 'ar' ? 'بورد جديد' : 'Untitled board'), draft.desc.trim(), draft.background);
     nb.lists = [newList(lang === 'ar' ? 'للتنفيذ' : 'To do', '#8b93a1')];
     update(d => { d.boards.unshift(nb); });
     setCreating(false);
-    setDraft({ title: '', desc: '', color: BOARD_COLORS[0].id });
+    setDraft({ title: '', desc: '', background: 'grad-blue' });
     setRoute(nb.id);
   };
 
@@ -205,7 +210,7 @@ function normalizeDoc(raw) {
                     {boards.map(b => {
                       const cards = b.lists.reduce((n, l) => n + l.cards.length, 0);
                       return (
-                        <div key={b.id} className="board-tile" style={{ background: b.color }}
+                        <div key={b.id} className="board-tile" style={{ ...boardTileStyle(b), color: boardTextColor(b) }}
                           onClick={() => setRoute(b.id)}
                           onContextMenu={(e) => menu.open(e, [
                             { label: b.title, },
@@ -262,11 +267,18 @@ function normalizeDoc(raw) {
               <input className="input" value={draft.desc} onChange={e => setDraft({ ...draft, desc: e.target.value })} />
             </div>
             <div className="field">
-              <label className="label">{t('board_color')}</label>
-              <div className="row wrap">
-                {BOARD_COLORS.map(c => (
-                  <button key={c.id} onClick={() => setDraft({ ...draft, color: c.id })}
-                    style={{ width: 40, height: 28, borderRadius: 8, background: c.css, border: draft.color === c.id ? '2px solid var(--text)' : '2px solid transparent' }} />
+              <label className="label">{t('board_background')}</label>
+              <div className="bg-pick-grid">
+                {allBackgrounds().map(c => (
+                  <button key={c.id} title={backgroundName(c.id, lang)} onClick={() => setDraft({ ...draft, background: c.id })}
+                    className={cls('bg-swatch', draft.background === c.id && 'is-on')} style={c.type === 'gradient' ? { background: `linear-gradient(180deg, ${c.top}, ${c.bottom})` } : { background: c.hex }} />
+                ))}
+              </div>
+              <div className="bg-pick-grid mt-2">
+                {TRELLO_PHOTOS.slice(0, 6).map(c => (
+                  <button key={c.id} title={backgroundName(c.id, lang)} onClick={() => setDraft({ ...draft, background: c.id })}
+                    className={cls('bg-swatch bg-swatch-photo', draft.background === c.id && 'is-on')}
+                    style={{ backgroundImage: `url(${c.src})` }} />
                 ))}
               </div>
             </div>

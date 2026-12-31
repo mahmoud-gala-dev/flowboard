@@ -3,25 +3,31 @@
 The buildable source is committed twice, and both copies are identical:
 
 - `source/` — the unpacked tree (`package.json`, vite config, entry html, `src/**`, `tests/**`)
-- `*-source.b64` — the same tree as a base64 gzip tar, if you prefer to unpack it
+- `flowboard-source.b64` — the same tree as a base64 gzip tar, if you prefer to unpack it
 
 ```bash
-node unpack-source.mjs flowboard-source.b64 ./src-tree   # or flowspace-source.b64
+node unpack-source.mjs flowboard-source.b64 ./src-tree
 cd src-tree && npm install
-npx vite build --config vite.board.min.config.js         # space: vite.space.min.config.js
+npx vite build --config vite.board.min.config.js
 ```
 
-Then publish `dist/*/assets/*.js` as `app.js`, `assets/*.css` as `app.css`, and a small
-`index.html` that loads `./app.js` and `./app.css` (that is what the live site serves).
+Publishing: copy `dist/board-min/assets/*.js` to `app.js` and `dist/board-min/assets/*.css` to
+`app.css` at the repo root. `index.html` loads `./app.js` + `./app.css`.
+
+`bg/` holds the ready-made photo backgrounds (10 JPEGs, 1400x875). They are published next to
+`app.css`; the board background code references them as `bg/<name>.jpg`, so a local build needs
+that folder copied alongside `index.html`.
 
 Tests (no dependencies, Node 18+):
 
 ```bash
-cd source && node --test tests/*.test.mjs
+cd source && node --test tests/*.test.mjs     # 46 tests
 ```
 
-Layout: `src/shared` (store, i18n, UI kit, drag & drop, Trello export) + `src/board` or `src/space`.
+Layout: `src/shared` (store, i18n, UI kit, drag & drop, Trello export/import) + `src/board`
+(board app, views, seed, backgrounds) + `tests`.
 
-Note: the published `app.css` carries small hand edits (list width, board canvas scrolling)
-that are not in `src/board/trello.css`; rebuilding CSS from source would revert them, so
-publish `app.js` only until those rules are ported back into the source.
+Backgrounds: `src/board/backgrounds.js` mirrors Trello's own model — `background` id
+(9 solid colours, 8 gradients, 10 photos, or `custom`), `backgroundText` (light/dark board text)
+and `backgroundTile` (tile instead of fill). The app applies them to the board header and canvas
+and to the boards-list tiles.

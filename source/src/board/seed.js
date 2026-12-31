@@ -1,13 +1,5 @@
 import { uid, todayISO } from '../shared/ids.js';
-
-export const BOARD_COLORS = [
-  { id: 'indigo', css: 'linear-gradient(135deg,#5b5bd6,#8f5bf0)' },
-  { id: 'teal', css: 'linear-gradient(135deg,#0f9b8e,#22c3b0)' },
-  { id: 'sunset', css: 'linear-gradient(135deg,#e8603c,#f5a623)' },
-  { id: 'rose', css: 'linear-gradient(135deg,#d63a72,#f472b6)' },
-  { id: 'slate', css: 'linear-gradient(135deg,#334155,#64748b)' },
-  { id: 'forest', css: 'linear-gradient(135deg,#15803d,#4ade80)' },
-];
+import { DEFAULT_BACKGROUND, TRELLO_COVER_COLORS } from './backgrounds.js';
 
 export const LIST_COLORS = ['#8b93a1', '#1f6fd0', '#b26a00', '#12894f', '#d03535', '#5b5bd6', '#0f9b8e'];
 
@@ -19,18 +11,10 @@ export const LABELS = [
   { id: 'lb-idea', name: { ar: 'فكرة', en: 'Idea' }, color: '#5b5bd6' },
 ];
 
-export const BACKGROUNDS = [
-  { id: 'indigo', css: 'linear-gradient(135deg,#5b5bd6,#8f5bf0)' },
-  { id: 'teal', css: 'linear-gradient(135deg,#0f9b8e,#22c3b0)' },
-  { id: 'sunset', css: 'linear-gradient(135deg,#e8603c,#f5a623)' },
-  { id: 'rose', css: 'linear-gradient(135deg,#d63a72,#f472b6)' },
-  { id: 'slate', css: 'linear-gradient(135deg,#334155,#64748b)' },
-  { id: 'forest', css: 'linear-gradient(135deg,#15803d,#4ade80)' },
-  { id: 'ocean', css: 'linear-gradient(160deg,#0079BF,#00A3BF)' },
-  { id: 'night', css: 'linear-gradient(160deg,#1D2125,#2C333A)' },
-];
+export const BACKGROUNDS = ['grad-blue', 'grad-teal', 'grad-purple', 'grad-orange', 'photo-mountains', 'photo-beach', 'photo-forest', 'photo-city'];
 
-export const COVERS = ['#5b5bd6', '#0f9b8e', '#e8603c', '#d63a72', '#15803d', '#334155', '#b26a00'];
+/* Trello's ten card-cover colours. */
+export const COVERS = TRELLO_COVER_COLORS.map(c => c.hex);
 
 export const MEMBERS = [
   { id: 'm-me', name: { ar: 'محمود', en: 'Mahmoud' }, initials: 'م', color: '#0C66E4' },
@@ -59,6 +43,7 @@ export function newCard(title, extra = {}) {
     done: false,
     cover: null,
     coverImage: null,
+    coverSize: 'half',
     attachments: [],
     fields: {},
     actions: [],
@@ -71,13 +56,15 @@ export function newList(name, color) {
   return { id: uid('l'), name: name || '', color: color || LIST_COLORS[0], collapsed: false, cards: [] };
 }
 
-export function newBoard(title, desc, colorId) {
-  const color = (BOARD_COLORS.find(c => c.id === colorId) || BOARD_COLORS[0]).css;
+export function newBoard(title, desc, backgroundId) {
   return {
     id: uid('b'),
     title: title || '',
     desc: desc || '',
-    color,
+    background: backgroundId || DEFAULT_BACKGROUND,
+    backgroundText: null,
+    backgroundTile: false,
+    backgroundImage: null,
     starred: false,
     createdAt: new Date().toISOString(),
     labels: LABELS.map(l => ({ ...l })),
@@ -102,7 +89,7 @@ export function seedBoard() {
     dt.setDate(dt.getDate() + offset);
     return dt.toISOString().slice(0, 10);
   };
-  const b = newBoard('خطة الأسبوع', 'بورد تجريبي — عدّل فيه أو امسحه زي ما تحب', 'indigo');
+  const b = newBoard('خطة الأسبوع', 'بورد تجريبي — عدّل فيه أو امسحه زي ما تحب', 'grad-blue');
   b.starred = true;
   const todo = newList('للتنفيذ', '#8b93a1');
   const doing = newList('شغال عليه', '#1f6fd0');
@@ -122,7 +109,7 @@ export function seedBoard() {
     newCard('فكرة: أداة تتبع المصاريف', { labelIds: ['lb-idea'], desc: 'فكرة سريعة أكتبها هنا لحد ما أفضى لها.' }),
   ];
   doing.cards = [
-    newCard('تحسين أداء صفحة المشروع', { labelIds: ['lb-work'], cover: '#5b5bd6', due: d(1) }),
+    newCard('تحسين أداء صفحة المشروع', { labelIds: ['lb-work'], cover: '#C377E0', due: d(1) }),
   ];
   done.cards = [
     newCard('تسليم التقرير اليومي', { labelIds: ['lb-work'], done: true, due: d(-1) }),
