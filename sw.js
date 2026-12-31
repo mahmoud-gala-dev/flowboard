@@ -1,6 +1,6 @@
 /* Flowboard service worker — app shell offline cache.
    Bump CACHE when the shell changes. */
-const CACHE = 'flowboard-shell-v3-2026-12-31';
+const CACHE = 'flowboard-shell-v4-2026-12-31';
 const SHELL = [
   './',
   './index.html',

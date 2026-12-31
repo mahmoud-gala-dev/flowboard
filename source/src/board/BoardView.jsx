@@ -752,13 +752,17 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
       {/* power-ups */}
       <Modal open={info === 'powerups'} onClose={() => setInfo(null)} title="Power-Ups">
         <div className="col" style={{ gap: 10, paddingBottom: 14 }}>
-          {[[lang === 'ar' ? 'الحقول المخصصة' : 'Custom Fields', lang === 'ar' ? 'مدمجة — موجودة جوه الكارت' : 'Built in — inside every card'],
-            [lang === 'ar' ? 'التقويم والتايم لاين ولوحة المعلومات' : 'Calendar, Timeline and Dashboard', lang === 'ar' ? 'مدمجة — تلات عروض فوق البورد' : 'Built in — three more views above the board'],
-            [lang === 'ar' ? 'الأتمتة' : 'Automation', lang === 'ar' ? 'مدمجة — قاعدتين شغالين' : 'Built in — two live rules'],
-            ['Google Drive / Slack / Jira', lang === 'ar' ? 'مش متاح — محتاج سيرفر وتكاملات خارجية' : 'Not available — needs a server and external integrations']].map(([name, desc]) => (
-            <div key={name} className="row" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
+          {[[lang === 'ar' ? 'الحقول المخصصة' : 'Custom Fields', lang === 'ar' ? 'مدمجة — عرّف حقول من قايمة البورد' : 'Built in — define fields from the board menu', () => { setInfo(null); setFieldsOpen(true); }],
+            [lang === 'ar' ? 'التقويم والتايم لاين ولوحة المعلومات' : 'Calendar, Timeline and Dashboard', lang === 'ar' ? 'مدمجة — تلات عروض فوق البورد' : 'Built in — three more views above the board', () => setView('calendar')],
+            [lang === 'ar' ? 'الأتمتة (Butler)' : 'Automation (Butler)', lang === 'ar' ? 'مدمجة — قواعد على إضافة الكارت' : 'Built in — rules that run when a card is added', () => setInfo('automation')],
+            [lang === 'ar' ? 'تصدير للتقويم (.ics)' : 'Calendar export (.ics)', lang === 'ar' ? 'مدمج — نزّل مواعيد الكروت لأي تقويم' : 'Built in — take every dated card to any calendar', () => { setInfo(null); document.querySelector('.board-head .icon-btn[title]')?.click(); }],
+            [lang === 'ar' ? 'قوالب الكروت والبوردات' : 'Card and board templates', lang === 'ar' ? 'مدمجة — من قايمة البورد والبيانات' : 'Built in — from the board and data menus', () => setInfo('templates')],
+            ['Google Drive / Slack / Jira', lang === 'ar' ? 'مش هتتعمل — محتاجة سيرفر وتكاملات خارجية' : 'Not planned — needs a server and external integrations', null]].map(([name, desc, run]) => (
+            <button key={name} className="row" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)', textAlign: 'start', opacity: run ? 1 : .65 }}
+              onClick={() => run && run()}>
               <div className="grow"><div className="small bold">{name}</div><div className="tiny muted">{desc}</div></div>
-            </div>
+              {run ? <Icon name="chevron" size={14} style={{ transform: lang === 'ar' ? 'rotate(180deg)' : 'none' }} /> : null}
+            </button>
           ))}
         </div>
       </Modal>

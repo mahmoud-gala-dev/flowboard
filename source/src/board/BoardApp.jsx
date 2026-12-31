@@ -649,7 +649,7 @@ function normalizeDoc(raw) {
         )}
 
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems}
-          placeholder={t('search_ph')} emptyText={t('no_results')} />
+          placeholder={lang === 'ar' ? 'بحث… جرّب label:عاجل أو list:خلص أو due:overdue' : 'Search… try label:urgent, list:Done or due:overdue'} emptyText={t('no_results')} />
         {menu.node}
         {toasts.node}
         {confirm.node}
