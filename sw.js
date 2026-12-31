@@ -1,6 +1,6 @@
 /* Flowboard service worker — app shell offline cache.
    Bump CACHE when the shell changes. */
-const CACHE = 'flowboard-shell-v5-2026-12-31';
+const CACHE = 'flowboard-shell-v6-2026-12-31';
 const SHELL = [
   './',
   './index.html',
@@ -59,6 +59,19 @@ self.addEventListener('fetch', (e) => {
       }).catch(() => null);
       if (hit) { e.waitUntil(net); return hit; }
       return net.then((res) => res || caches.match('./offline.html'));
+    })
+  );
+});
+
+/* Tapping a reminder notification focuses (or opens) the board. */
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if ('focus' in client) return client.focus();
+      }
+      return self.clients.openWindow('./');
     })
   );
 });
