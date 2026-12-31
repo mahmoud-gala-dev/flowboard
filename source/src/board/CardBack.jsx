@@ -98,9 +98,12 @@ export default function CardBack({
             {list ? <span className="cb-list-chip">{list.name}</span> : null}
           </div>
           <div className="cb-head-actions">
-            <button className="icon-btn" title={L(lang, 'متابعة', 'Watch')}><Icon name="clock" size={16} /></button>
+            <button className={cls('icon-btn', card.watching && 'is-active')} title={L(lang, 'متابعة', 'Watch')}
+              onClick={() => onChange({ watching: !card.watching }, { log: L(lang, card.watching ? 'أوقف المتابعة' : 'بيتابع الكارت', card.watching ? 'stopped watching' : 'is watching') })}>
+              <Icon name="clock" size={16} />
+            </button>
             <button className="icon-btn" title={L(lang, 'نسخة مرتبطة', 'Mirror')}
-              onClick={() => onChange({ mirrorOf: card.mirrorOf ? null : { title: card.title, at: new Date().toISOString() } }, { log: L(lang, 'ربط الكارت بنسخة', 'linked a mirror') })}>
+              onClick={() => onChange({ mirrorOf: card.mirrorOf ? null : { cardId: card.id, listId: list?.id, title: card.title, at: new Date().toISOString() } }, { log: L(lang, 'ربط الكارت بنسخة', 'linked a mirror') })}>
               <Icon name="link" size={16} />
             </button>
             <button className="icon-btn" title={t('more')} onClick={(e) => openPop('more', e)}><Icon name="more" size={16} /></button>

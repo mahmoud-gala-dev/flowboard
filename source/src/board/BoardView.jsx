@@ -9,6 +9,7 @@ import {
 import { uid, fmtDate, downloadJSON, todayISO } from '../shared/store';
 import { CalendarView, TimelineView, DashboardView } from './views';
 import CardBack from './CardBack';
+import FieldsModal from './FieldsModal';
 
 const TODAY = () => todayISO();
 
@@ -26,6 +27,11 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
   const [composer, setComposer] = useState(null);
   const [addingList, setAddingList] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archiveTab, setArchiveTab] = useState('cards');
+  const [fieldsOpen, setFieldsOpen] = useState(false);
+  const [filterName, setFilterName] = useState('');
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [ruleDraft, setRuleDraft] = useState({ listId: '', then: 'label', value: '' });
   const [info, setInfo] = useState(null);            // 'background' | 'share' | 'automation' | 'powerups' | 'filters' | 'templates'
   const [bgTab, setBgTab] = useState('colors');      // 'colors' | 'photos' | 'custom'
   const bgFileRef = useRef(null);
@@ -78,6 +84,35 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
     const ok = await confirm.ask({ title: t('confirm_delete_list'), body: l?.name, confirmText: t('yes_delete'), cancelText: t('cancel') });
     if (ok) update(d => { B(d).lists = B(d).lists.filter(x => x.id !== listId); });
   };
+  const archiveList = async (listId) => {
+    const l = board.lists.find(x => x.id === listId);
+    const ok = await confirm.ask({ title: t('archive_list_q'), body: l?.name, confirmText: t('archive'), cancelText: t('cancel') });
+    if (!ok) return;
+    update(d => {
+      const b = B(d);
+      const item = b.lists.find(x => x.id === listId);
+      if (!item) return;
+      b.lists = b.lists.filter(x => x.id !== listId);
+      b.archive.lists = [{ ...item, archivedAt: new Date().toISOString() }, ...(b.archive.lists || [])];
+    });
+    toasts.push(t('list_archived'));
+  };
+
+  const saveFilter = () => {
+    const name = filterName.trim() || (lang === 'ar' ? 'فلتر' : 'Filter');
+    update(d => {
+      const b = B(d);
+      b.savedFilters = [{ id: uid('sf'), name, f: { labels: fLabels, members: fMembers, due: fDue, query } }, ...(b.savedFilters || [])].slice(0, 12);
+    });
+    setFilterName('');
+  };
+  const applyFilter = (sf) => {
+    setFLabels(sf.f.labels || []);
+    setFMembers(sf.f.members || []);
+    setFDue(sf.f.due || null);
+    setQuery(sf.f.query || '');
+  };
+
   const moveList = (from, to) => update(d => {
     const lists = B(d).lists;
     if (to < 0 || to > lists.length || from === to) return;
@@ -95,7 +130,17 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
       const card = newCard(title.trim());
       if (due) card.due = due;
       else if (b.rules?.autoDue && /اليوم|today/i.test(l.name)) card.due = TODAY();
-      l.cards.push(card);
+      const rules = (b.rules?.custom || []).filter(r => r.when === 'cardAdded' && (!r.listId || r.listId === listId));
+      let target = l;
+      rules.forEach(r => {
+        if (r.then === 'label' && r.value) card.labelIds = [...new Set([...card.labelIds, r.value])];
+        if (r.then === 'done') card.done = true;
+        if (r.then === 'move' && r.value) {
+          const dest = b.lists.find(x => x.id === r.value);
+          if (dest) target = dest;
+        }
+      });
+      target.cards.push(card);
     });
   };
   const patchCard = (listId, cardId, patch, opts) => update(d => {
@@ -280,6 +325,8 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
           { label: t('add_list'), icon: 'plus', onClick: () => setAddingList(true) },
           { label: t('change_background'), icon: 'image', onClick: () => setInfo('background') },
           { label: lang === 'ar' ? 'قوالب الكروت' : 'Card templates', icon: 'copy', onClick: () => setInfo('templates') },
+          { label: t('custom_fields'), icon: 'settings', onClick: () => setFieldsOpen(true) },
+          { label: t('members'), icon: 'home', onClick: () => setMembersOpen(true) },
           { label: t('archived_items'), icon: 'archive', onClick: () => setArchiveOpen(true) },
           '-',
           { label: t('export_json'), icon: 'download', onClick: () => { downloadJSON(board, board.title + '.json'); toasts.push(t('export_done')); } },
@@ -327,6 +374,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
                       { label: lang === 'ar' ? 'بالاسم' : 'By name', icon: 'arrowDown', onClick: () => sortCards(list.id, 'name') },
                       { label: lang === 'ar' ? 'بالتاريخ' : 'By created', icon: 'arrowDown', onClick: () => sortCards(list.id, 'created') },
                       '-',
+                      { label: t('archive_list'), icon: 'archive', onClick: () => archiveList(list.id) },
                       { label: t('delete'), icon: 'trash', danger: true, onClick: () => deleteList(list.id) },
                     ])}>
                     <span className="list-color" style={{ background: list.color }} />
@@ -475,25 +523,51 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
 
       {/* archive */}
       <Modal open={archiveOpen} onClose={() => setArchiveOpen(false)} title={t('archived_items')} size="modal-lg">
-        {(board.archive?.cards || []).length === 0 ? <EmptyState icon="archive" title={t('archived_empty')} /> : (
-          <div className="col" style={{ gap: 8, paddingBottom: 12 }}>
-            {(board.archive?.cards || []).map(a => (
-              <div key={a.id} className="row-between" style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 8 }}>
-                <div className="grow">
-                  <div className="small bold truncate">{a.title}</div>
-                  <div className="tiny muted">{a.fromListName} · {new Date(a.archivedAt).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB')}</div>
+        <div className="segmented" style={{ alignSelf: 'flex-start', marginBottom: 12 }}>
+          <button className={cls(archiveTab === 'cards' && 'is-active')} onClick={() => setArchiveTab('cards')}>{t('cards_nav')} ({(board.archive?.cards || []).length})</button>
+          <button className={cls(archiveTab === 'lists' && 'is-active')} onClick={() => setArchiveTab('lists')}>{t('lists')} ({(board.archive?.lists || []).length})</button>
+        </div>
+        {archiveTab === 'cards' ? (
+          (board.archive?.cards || []).length === 0 ? <EmptyState icon="archive" title={t('archived_empty')} /> : (
+            <div className="col" style={{ gap: 8, paddingBottom: 12 }}>
+              {(board.archive?.cards || []).map(a => (
+                <div key={a.id} className="row-between" style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 8 }}>
+                  <div className="grow">
+                    <div className="small bold truncate">{a.title}</div>
+                    <div className="tiny muted">{a.fromListName} · {new Date(a.archivedAt).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB')}</div>
+                  </div>
+                  <button className="btn btn-sm" onClick={() => update(d => {
+                    const b = B(d);
+                    const item = b.archive.cards.find(x => x.id === a.id);
+                    b.archive.cards = b.archive.cards.filter(x => x.id !== a.id);
+                    const l = b.lists.find(x => x.id === item.fromList) || b.lists[0];
+                    if (l) l.cards.push({ ...item, fromList: undefined, fromListName: undefined, archivedAt: undefined });
+                  })}>{t('restore')}</button>
+                  <button className="icon-btn" onClick={() => update(d => { B(d).archive.cards = B(d).archive.cards.filter(x => x.id !== a.id); })}><Icon name="trash" /></button>
                 </div>
-                <button className="btn btn-sm" onClick={() => update(d => {
-                  const b = B(d);
-                  const item = b.archive.cards.find(x => x.id === a.id);
-                  b.archive.cards = b.archive.cards.filter(x => x.id !== a.id);
-                  const l = b.lists.find(x => x.id === item.fromList) || b.lists[0];
-                  if (l) l.cards.push({ ...item, fromList: undefined, fromListName: undefined, archivedAt: undefined });
-                })}>{t('restore')}</button>
-                <button className="icon-btn" onClick={() => update(d => { B(d).archive.cards = B(d).archive.cards.filter(x => x.id !== a.id); })}><Icon name="trash" /></button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )
+        ) : (
+          (board.archive?.lists || []).length === 0 ? <EmptyState icon="archive" title={t('archived_lists_empty')} /> : (
+            <div className="col" style={{ gap: 8, paddingBottom: 12 }}>
+              {(board.archive?.lists || []).map(a => (
+                <div key={a.id} className="row-between" style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 8 }}>
+                  <div className="grow">
+                    <div className="small bold truncate">{a.name}</div>
+                    <div className="tiny muted">{(a.cards || []).length} {lang === 'ar' ? 'كارت' : 'cards'} · {new Date(a.archivedAt).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB')}</div>
+                  </div>
+                  <button className="btn btn-sm" onClick={() => update(d => {
+                    const b = B(d);
+                    const item = b.archive.lists.find(x => x.id === a.id);
+                    b.archive.lists = b.archive.lists.filter(x => x.id !== a.id);
+                    b.lists.push({ ...item, archivedAt: undefined });
+                  })}>{t('restore')}</button>
+                  <button className="icon-btn" onClick={() => update(d => { B(d).archive.lists = B(d).archive.lists.filter(x => x.id !== a.id); })}><Icon name="trash" /></button>
+                </div>
+              ))}
+            </div>
+          )
         )}
       </Modal>
 
@@ -534,8 +608,36 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
               ))}
             </div>
           </div>
+
+          <div className="field">
+            <label className="label">{t('saved_filters')}</label>
+            {(board.savedFilters || []).length === 0
+              ? <div className="tiny muted">{t('no_saved_filters')}</div>
+              : (
+                <div className="row wrap" style={{ gap: 6 }}>
+                  {(board.savedFilters || []).map(sf => (
+                    <span key={sf.id} className="row" style={{ gap: 4, border: '1px solid var(--border)', borderRadius: 999, padding: '2px 4px 2px 10px' }}>
+                      <button className="small" onClick={() => applyFilter(sf)}>{sf.name}</button>
+                      <button className="icon-btn" style={{ width: 22, height: 22 }}
+                        onClick={() => update(d => { const b = B(d); b.savedFilters = b.savedFilters.filter(x => x.id !== sf.id); })}>
+                        <Icon name="x" size={11} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            <div className="row" style={{ gap: 8, marginTop: 4 }}>
+              <input className="input input-sm" placeholder={t('filter_name')} value={filterName}
+                onChange={e => setFilterName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveFilter(); }} style={{ maxWidth: 200 }} />
+              <button className="btn btn-sm" onClick={saveFilter} disabled={activeFilters === 0 && !query}>
+                <Icon name="plus" size={14} />{t('save_filter')}
+              </button>
+            </div>
+          </div>
         </div>
       </Modal>
+
+      <FieldsModal open={fieldsOpen} onClose={() => setFieldsOpen(false)} board={board} update={update} t={t} lang={lang} />
 
       {/* share */}
       <Modal open={info === 'share'} onClose={() => setInfo(null)} title={lang === 'ar' ? 'مشاركة البورد' : 'Share board'}>
@@ -573,6 +675,77 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
               <button className={cls('switch', board.rules?.[key] && 'on')} onClick={() => patchBoard({ rules: { ...board.rules, [key]: !board.rules?.[key] } })} />
             </div>
           ))}
+
+          <div className="divider" />
+          <div className="label">{lang === 'ar' ? 'قواعد مخصصة' : 'Custom rules'}</div>
+          {(board.rules?.custom || []).map(r => (
+            <div key={r.id} className="row-between" style={{ padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 8 }}>
+              <span className="small grow">
+                {(lang === 'ar' ? 'لما كارت يتضاف لـ«' : 'When a card is added to «')}
+                {(board.lists.find(l => l.id === r.listId) || {}).name || (lang === 'ar' ? 'أي قايمة' : 'any list')}
+                {(lang === 'ar' ? '» ← ' : '» → ')}
+                {r.then === 'label' ? (lang === 'ar' ? 'أضف ملصق: ' : 'add label: ') + ((board.labels.find(l => l.id === r.value) || {}).name?.[lang] || '')
+                  : r.then === 'move' ? (lang === 'ar' ? 'انقله لـ: ' : 'move to: ') + ((board.lists.find(l => l.id === r.value) || {}).name || '')
+                  : (lang === 'ar' ? 'علّمه تم' : 'mark complete')}
+              </span>
+              <button className="icon-btn" onClick={() => patchBoard({ rules: { ...board.rules, custom: (board.rules?.custom || []).filter(x => x.id !== r.id) } })}>
+                <Icon name="trash" size={14} />
+              </button>
+            </div>
+          ))}
+          <div className="row wrap" style={{ gap: 6 }}>
+            <select className="select input-sm" value={ruleDraft.listId} onChange={e => setRuleDraft({ ...ruleDraft, listId: e.target.value })}>
+              <option value="">{lang === 'ar' ? 'أي قايمة' : 'Any list'}</option>
+              {board.lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+            <select className="select input-sm" value={ruleDraft.then} onChange={e => setRuleDraft({ ...ruleDraft, then: e.target.value, value: '' })}>
+              <option value="label">{lang === 'ar' ? 'أضف ملصق' : 'Add label'}</option>
+              <option value="move">{lang === 'ar' ? 'انقله لقايمة' : 'Move to list'}</option>
+              <option value="done">{lang === 'ar' ? 'علّمه تم' : 'Mark complete'}</option>
+            </select>
+            {ruleDraft.then === 'label' && (
+              <select className="select input-sm" value={ruleDraft.value} onChange={e => setRuleDraft({ ...ruleDraft, value: e.target.value })}>
+                <option value="">—</option>
+                {board.labels.map(l => <option key={l.id} value={l.id}>{l.name[lang] || l.name.ar}</option>)}
+              </select>
+            )}
+            {ruleDraft.then === 'move' && (
+              <select className="select input-sm" value={ruleDraft.value} onChange={e => setRuleDraft({ ...ruleDraft, value: e.target.value })}>
+                <option value="">—</option>
+                {board.lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            )}
+            <button className="btn btn-sm" onClick={() => {
+              patchBoard({ rules: { ...board.rules, custom: [...(board.rules?.custom || []), { id: uid('r'), when: 'cardAdded', ...ruleDraft }] } });
+              setRuleDraft({ listId: '', then: 'label', value: '' });
+            }}><Icon name="plus" size={14} />{t('add')}</button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* members */}
+      <Modal open={membersOpen} onClose={() => setMembersOpen(false)} title={t('members')}>
+        <div className="col" style={{ gap: 10, paddingBottom: 12 }}>
+          {(board.members || []).map((m, i) => (
+            <div key={m.id} className="row" style={{ gap: 8, padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 8 }}>
+              <span className="avatar" style={{ background: m.color }}>{m.initials}</span>
+              <input className="input input-sm grow" value={m.name[lang] || m.name.ar}
+                onChange={e => patchBoard({ members: board.members.map(x => x.id === m.id ? { ...x, name: { ar: e.target.value, en: e.target.value }, initials: e.target.value.trim().charAt(0) } : x) })} />
+              <input className="input input-sm" style={{ width: 64 }} maxLength={2} value={m.initials}
+                onChange={e => patchBoard({ members: board.members.map(x => x.id === m.id ? { ...x, initials: e.target.value } : x) })} />
+              {i > 0 && (
+                <button className="icon-btn" title={t('delete')}
+                  onClick={() => patchBoard({ members: board.members.filter(x => x.id !== m.id) })}><Icon name="x" size={14} /></button>
+              )}
+            </div>
+          ))}
+          <button className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => {
+            const n = lang === 'ar' ? 'عضو جديد' : 'New member';
+            patchBoard({ members: [...(board.members || []), { id: uid('m'), name: { ar: n, en: n }, initials: n.charAt(0), color: '#5b5bd6' }] });
+          }}><Icon name="plus" size={14} />{lang === 'ar' ? 'أضف عضو' : 'Add member'}</button>
+          <div className="small muted">{lang === 'ar'
+            ? 'الأداة شخصية: الأعضاء هنا للتعيين على الكروت مش حسابات بصلاحيات.'
+            : 'This is a personal tool: members are card assignees, not accounts with permissions.'}</div>
         </div>
       </Modal>
 
@@ -737,6 +910,10 @@ function CardTile({ card, list, board, t, lang, onOpen, onBeginDrag, onContextMe
       {(card.stickers || []).length > 0 && <div className="kcard-stickers">{card.stickers.map((st, i) => <span key={i}>{st}</span>)}</div>}
       {card.type && <span className={cls('kcard-type', 'type-' + card.type)}>{card.type}</span>}
       <div className="kcard-title">{card.title || '—'}</div>
+      {card.mirrorOf?.cardId && (() => {
+        const src = board.lists.flatMap(l => l.cards).find(c => c.id === card.mirrorOf.cardId);
+        return <div className="kcard-mirror"><Icon name="link" size={11} />{src ? src.title : (card.mirrorOf.title || '—')}</div>;
+      })()}
       <div className="kcard-foot">
         {card.due ? (
           <span className={cls('ico', state === 'overdue' && 'overdue', state === 'soon' && 'soon', state === 'done' && 'done', card.dueComplete && 'due-done')}>
@@ -747,6 +924,7 @@ function CardTile({ card, list, board, t, lang, onOpen, onBeginDrag, onContextMe
         {(card.attachments || []).length > 0 ? <span className="ico"><Icon name="link" />{card.attachments.length}</span> : null}
         {card.checklist.length > 0 ? <span className="ico"><Icon name="check" />{doneChecks}/{card.checklist.length}</span> : null}
         {card.desc ? <span className="ico"><Icon name="list" /></span> : null}
+        {card.watching ? <span className="ico" title="watch"><Icon name="clock" /></span> : null}
         {members.length > 0 && <span className="kcard-members">{members.slice(0, 3).map(m => (
           <span key={m.id} className="avatar avatar-sm" style={{ background: m.color, width: 20, height: 20, fontSize: 9 }}>{m.initials}</span>
         ))}</span>}

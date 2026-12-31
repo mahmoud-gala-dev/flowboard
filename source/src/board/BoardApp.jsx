@@ -9,6 +9,8 @@ import {
 import BoardView from './BoardView';
 import HomePage from './HomePage';
 import { seedBoard, newBoard, newList } from './seed';
+import { BUILTIN_TEMPLATES, boardFromTemplate } from './templates';
+import { boardsToICS } from '../shared/ics';
 import { allBackgrounds, boardTileStyle, boardTextColor, TRELLO_PHOTOS, backgroundName } from './backgrounds';
 
 export default function BoardApp() {
@@ -29,11 +31,13 @@ export default function BoardApp() {
   const [labsOpen, setLabsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [prof, setProf] = useState(null);
+  const [actBoard, setActBoard] = useState('all');
+  const [actQuery, setActQuery] = useState('');
   const [installEvt, setInstallEvt] = useState(null);
   const [installHidden, setInstallHidden] = useState(() => {
     try { return localStorage.getItem('flow-install-hide') === '1'; } catch (e) { return false; }
   });
-  const [draft, setDraft] = useState({ title: '', desc: '', background: 'grad-blue' });
+  const [draft, setDraft] = useState({ title: '', desc: '', background: 'grad-blue', template: '' });
   const fileRef = useRef(null);
   const toasts = useToasts();
   const confirm = useConfirm();
@@ -77,6 +81,32 @@ export default function BoardApp() {
     };
   }, []);
 
+  /* in-app reminders while the tab is open: due today / overdue / watched */
+  const notifiedRef = useRef(new Set());
+  useEffect(() => {
+    if (!ready || !doc) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('flow-notified') || '[]');
+      notifiedRef.current = new Set(saved);
+    } catch (e) {}
+    const tick = () => {
+      const today = new Date().toISOString().slice(0, 10);
+      (doc.boards || []).filter(b => !b.closed).forEach(b => (b.lists || []).forEach(l => (l.cards || []).forEach(c => {
+        if (c.done || !c.due) return;
+        const hit = c.due <= today || c.watching;
+        if (!hit) return;
+        const key = c.id + ':' + c.due;
+        if (notifiedRef.current.has(key)) return;
+        notifiedRef.current.add(key);
+        toasts.push((c.due < today ? (lang === 'ar' ? 'متأخر: ' : 'Overdue: ') : (lang === 'ar' ? 'مستحق النهارده: ' : 'Due today: ')) + c.title);
+      })));
+      try { sessionStorage.setItem('flow-notified', JSON.stringify([...notifiedRef.current].slice(-300))); } catch (e) {}
+    };
+    const first = setTimeout(tick, 5000);
+    const iv = setInterval(tick, 60000);
+    return () => { clearTimeout(first); clearInterval(iv); };
+  }, [ready, doc, toasts, lang]);
+
   /* splash: hide as soon as the document is ready */
   useEffect(() => {
     if (!ready) return;
@@ -116,9 +146,13 @@ export default function BoardApp() {
     boards.forEach(b => {
       items.push({ id: b.id, label: b.title, hint: t('boards'), icon: 'board', run: () => setRoute(b.id) });
       b.lists.forEach(l => l.cards.forEach(c => {
+        const labelNames = (c.labelIds || []).map(id => (b.labels || []).find(x => x.id === id)).filter(Boolean)
+          .map(x => x.name[lang] || x.name.ar).join(' ');
+        const dueTag = !c.due ? 'due:none' : (c.due < new Date().toISOString().slice(0, 10) && !c.done ? 'due:overdue' : 'due:' + c.due);
         items.push({
           id: c.id, label: c.title || '—', hint: `${b.title} · ${l.name}`, icon: 'list',
-          run: () => setRoute(b.id),
+          tags: [labelNames, 'list:' + l.name, 'board:' + b.title, c.done ? 'status:done' : 'status:open', dueTag].join(' '),
+          run: () => { setRoute(b.id); setTimeout(() => {}, 0); },
         });
       }));
     });
@@ -168,11 +202,19 @@ function normalizeDoc(raw) {
 }
 
   const createBoard = () => {
-    const nb = newBoard(draft.title.trim() || (lang === 'ar' ? 'بورد جديد' : 'Untitled board'), draft.desc.trim(), draft.background);
-    nb.lists = [newList(lang === 'ar' ? 'للتنفيذ' : 'To do', '#8b93a1')];
+    let nb;
+    if (draft.template) {
+      nb = boardFromTemplate(draft.template, lang);
+      if (draft.title.trim()) nb.title = draft.title.trim();
+      if (draft.desc.trim()) nb.desc = draft.desc.trim();
+      if (draft.background && draft.background !== 'grad-blue') nb.background = draft.background;
+    } else {
+      nb = newBoard(draft.title.trim() || (lang === 'ar' ? 'بورد جديد' : 'Untitled board'), draft.desc.trim(), draft.background);
+      nb.lists = [newList(lang === 'ar' ? 'للتنفيذ' : 'To do', '#8b93a1')];
+    }
     update(d => { d.boards.unshift(nb); });
     setCreating(false);
-    setDraft({ title: '', desc: '', background: 'grad-blue' });
+    setDraft({ title: '', desc: '', background: 'grad-blue', template: '' });
     setRoute(nb.id);
   };
 
@@ -362,9 +404,16 @@ function normalizeDoc(raw) {
 
         {/* activity */}
         <Modal open={activityOpen} onClose={() => setActivityOpen(false)} title={t('activity')} size="modal-lg">
-          {activityFeed.length === 0 ? <EmptyState icon="clock" title={t('activity_empty')} /> : (
+          <div className="row wrap" style={{ gap: 8, marginBottom: 10 }}>
+            <select className="select input-sm" value={actBoard} onChange={e => setActBoard(e.target.value)} style={{ minWidth: 170 }}>
+              <option value="all">{t('filter_all')}</option>
+              {(doc.boards || []).map(b => <option key={b.id} value={b.id}>{b.title}</option>)}
+            </select>
+            <input className="input input-sm grow" placeholder={t('search_ph')} value={actQuery} onChange={e => setActQuery(e.target.value)} />
+          </div>
+          {activityFeed.filter(a => (actBoard === 'all' || a.boardId === actBoard) && (!actQuery.trim() || (a.text + ' ' + a.card + ' ' + a.list).toLowerCase().includes(actQuery.trim().toLowerCase()))).length === 0 ? <EmptyState icon="clock" title={t('activity_empty')} /> : (
             <div className="col" style={{ gap: 2, paddingBottom: 12 }}>
-              {activityFeed.map(a => (
+              {activityFeed.filter(a => (actBoard === 'all' || a.boardId === actBoard) && (!actQuery.trim() || (a.text + ' ' + a.card + ' ' + a.list).toLowerCase().includes(actQuery.trim().toLowerCase()))).map(a => (
                 <div key={a.id} className="row" style={{ gap: 8, padding: '7px 4px', borderBottom: '1px solid var(--border)' }}>
                   <span className="avatar avatar-sm" style={{ background: profile.color, width: 22, height: 22, fontSize: 10 }}>{profile.initials}</span>
                   <div className="grow">
@@ -453,6 +502,16 @@ function normalizeDoc(raw) {
             </div>
             <div className="divider" />
             <div className="row wrap" style={{ gap: 8 }}>
+              <button className="btn btn-sm" onClick={() => {
+                const ics = boardsToICS(doc.boards || [], lang);
+                const blob = new Blob([ics], { type: 'text/calendar' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = 'flowboard.ics';
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+                toasts.push(lang === 'ar' ? 'اتصدّر تقويم .ics' : 'Calendar .ics exported');
+              }}><Icon name="calendar" size={14} />{lang === 'ar' ? 'تصدير للتقويم (.ics)' : 'Export to calendar (.ics)'}</button>
               <button className="btn btn-sm" onClick={trelloExport}><Icon name="download" size={14} />{lang === 'ar' ? 'تصدير Trello JSON' : 'Export Trello JSON'}</button>
               <button className="btn btn-sm" onClick={() => { downloadJSON(doc, 'flowboard-backup.json'); toasts.push(t('export_done')); }}><Icon name="download" size={14} />{t('export_json')}</button>
               <button className="btn btn-sm" onClick={() => fileRef.current?.click()}><Icon name="upload" size={14} />{t('import_json')}</button>
@@ -476,6 +535,18 @@ function normalizeDoc(raw) {
             <div className="field">
               <label className="label">{t('board_desc')}</label>
               <input className="input" value={draft.desc} onChange={e => setDraft({ ...draft, desc: e.target.value })} />
+            </div>
+            <div className="field">
+              <label className="label">{t('board_templates')}</label>
+              <div className="tpl-grid">
+                {BUILTIN_TEMPLATES.map(tp => (
+                  <button key={tp.id} className={cls('tpl-card', draft.template === tp.id && 'is-on')}
+                    onClick={() => setDraft({ ...draft, template: draft.template === tp.id ? '' : tp.id })}>
+                    <span className="tpl-card-name">{tp.name[lang] || tp.name.ar}</span>
+                    <span className="tpl-card-desc">{tp.desc[lang] || tp.desc.ar}</span>
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="field">
               <label className="label">{t('board_background')}</label>
@@ -520,7 +591,21 @@ function normalizeDoc(raw) {
             }}>{lang === 'ar' ? 'احفظ البورد الحالي كقالب' : 'Save current board as template'}</button>
           </>}>
           <div className="col" style={{ gap: 8 }}>
-            {!(doc.boardTemplates || []).length && <div className="small muted">{lang === 'ar' ? 'مفيش قوالب لسه.' : 'No templates yet.'}</div>}
+            <div className="label">{t('board_templates')}</div>
+            <div className="tpl-grid">
+              {BUILTIN_TEMPLATES.map(tp => (
+                <button key={tp.id} className="tpl-card" onClick={() => {
+                  const nb = boardFromTemplate(tp.id, lang);
+                  update(d => { d.boards.unshift(nb); });
+                  setTplOpen(false); setRoute(nb.id);
+                }}>
+                  <span className="tpl-card-name">{tp.name[lang] || tp.name.ar}</span>
+                  <span className="tpl-card-desc">{tp.desc[lang] || tp.desc.ar}</span>
+                </button>
+              ))}
+            </div>
+            <div className="label mt-2">{lang === 'ar' ? 'قوالبي' : 'My templates'}</div>
+            {!(doc.boardTemplates || []).length && <div className="small muted">{lang === 'ar' ? 'مفيش قوالب محفوظة لسه.' : 'No saved templates yet.'}</div>}
             {(doc.boardTemplates || []).map(tp => (
               <div key={tp.id} className="row-between">
                 <span className="small">{tp.name}</span>

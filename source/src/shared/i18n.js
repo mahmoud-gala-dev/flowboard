@@ -377,3 +377,15 @@ Object.assign(DICT, {
   install: ['تثبيت', 'Install'],
   offline_ready: ['جاهز أوفلاين', 'Ready offline'],
 });
+
+Object.assign(DICT, {
+  board_templates: ['قوالب البوردات', 'Board templates'],
+  archive_list: ['أرشفة القايمة', 'Archive list'],
+  archive_list_q: ['أرشفة القايمة؟', 'Archive this list?'],
+  archived_lists_empty: ['مفيش قوايم مؤرشفة', 'No archived lists'],
+  saved_filters: ['فلاتر محفوظة', 'Saved filters'],
+  no_saved_filters: ['مفيش فلاتر محفوظة — اعمل فلتر واضغط حفظ.', 'No saved filters yet — set one and save it.'],
+  save_filter: ['احفظ الفلتر', 'Save filter'],
+  filter_name: ['اسم الفلتر', 'Filter name'],
+  custom_fields: ['حقول مخصصة', 'Custom fields'],
+});
