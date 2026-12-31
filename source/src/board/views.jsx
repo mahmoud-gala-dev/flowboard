@@ -184,7 +184,7 @@ export function CalendarView({ board, lang, t, onOpen, matches, update, onAddCar
 }
 
 /* ================================================================== TIMELINE */
-const ZOOMS = { day: 36, week: 13, month: 4.4 };
+const ZOOMS = { day: 36, week: 16, month: 5 };
 
 export function TimelineView({ board, lang, t, onOpen, matches, update }) {
   const [zoom, setZoom] = useState('week');
@@ -336,7 +336,7 @@ export function TimelineView({ board, lang, t, onOpen, matches, update }) {
             onClick={(e) => { if (!preview) onOpen(list.id, card.id); }}
             onDoubleClick={(e) => e.stopPropagation()}>
             <span className="tl-handle tl-handle-start" onPointerDown={(e) => barDown(e, card, 'start')} />
-            <span className="tl-bar-text">{card.title}</span>
+            {barWidth > 92 && <span className="tl-bar-text">{card.title}</span>}
             <span className="tl-handle tl-handle-end" onPointerDown={(e) => barDown(e, card, 'due')} />
           </div>
         </div>

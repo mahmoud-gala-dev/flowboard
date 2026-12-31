@@ -634,10 +634,10 @@ html[data-theme="dark"] .toast { background: #2C333A; }
 .dash-bar-num { font-size: 12px; font-weight: 700; color: var(--text-2); text-align: end; }
 .dash-legend { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 11px; color: var(--text-3); }
 .dash-legend-done { width: 12px; height: 8px; border-radius: 2px; background: var(--ok); }
-.dash-weeks { display: flex; align-items: flex-end; gap: 8px; height: 160px; }
-.dash-week { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; gap: 3px; }
-.dash-week-bar-wrap { flex: 1; width: 100%; display: flex; align-items: flex-end; }
-.dash-week-bar { width: 100%; background: var(--blue); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
+.dash-weeks { display: flex; align-items: flex-end; gap: 8px; height: 130px; padding-bottom: 2px; border-bottom: 1px solid var(--border); }
+.dash-week { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; gap: 3px; min-width: 0; }
+.dash-week-bar-wrap { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.dash-week-bar { width: min(48px, 100%); background: var(--blue); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
 .dash-week-n { font-size: 11px; font-weight: 700; color: var(--text-2); }
 .dash-week-label { font-size: 10px; color: var(--text-3); white-space: nowrap; }
 .dash-card-row { display: flex; align-items: center; gap: 8px; padding: 4px 2px; border-bottom: 1px solid var(--border); }
