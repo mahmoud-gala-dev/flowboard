@@ -37,10 +37,12 @@ export function newCard(title, extra = {}) {
     labelIds: [],
     memberIds: [],
     checklist: [],
+    start: null,
     due: null,
     dueComplete: false,
     reminder: null,
     done: false,
+    completedAt: null,
     cover: null,
     coverImage: null,
     coverSize: 'half',
@@ -98,6 +100,7 @@ export function seedBoard() {
     newCard('مراجعة تقرير العميل قبل الإرسال', {
       desc: 'أراجع الأرقام والملاحظات، وأبعت نسخة PDF.',
       labelIds: ['lb-work', 'lb-urgent'],
+      start: d(-2),
       due: d(0),
       checklist: [
         { id: uid('k'), text: 'مراجعة الأرقام', done: true },
@@ -105,14 +108,14 @@ export function seedBoard() {
         { id: uid('k'), text: 'إرسال نسخة PDF', done: false },
       ],
     }),
-    newCard('حجز موعد dentist', { labelIds: ['lb-personal'], due: d(2) }),
+    newCard('حجز موعد dentist', { labelIds: ['lb-personal'], start: d(0), due: d(2) }),
     newCard('فكرة: أداة تتبع المصاريف', { labelIds: ['lb-idea'], desc: 'فكرة سريعة أكتبها هنا لحد ما أفضى لها.' }),
   ];
   doing.cards = [
-    newCard('تحسين أداء صفحة المشروع', { labelIds: ['lb-work'], cover: '#C377E0', due: d(1) }),
+    newCard('تحسين أداء صفحة المشروع', { labelIds: ['lb-work'], cover: '#C377E0', start: d(-1), due: d(4) }),
   ];
   done.cards = [
-    newCard('تسليم التقرير اليومي', { labelIds: ['lb-work'], done: true, due: d(-1) }),
+    newCard('تسليم التقرير اليومي', { labelIds: ['lb-work'], done: true, completedAt: new Date().toISOString(), due: d(-1) }),
   ];
   b.lists = [todo, doing, done];
   return { version: 1, boards: [b], updatedAt: new Date().toISOString() };

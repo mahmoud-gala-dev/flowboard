@@ -87,7 +87,7 @@ function normalizeDoc(raw) {
       color: l.color || '#8b93a1',
       collapsed: !!l.collapsed,
       cards: (Array.isArray(l.cards) ? l.cards : []).map((c) => ({
-        desc: '', due: null, done: false, cover: null, coverSize: 'half', stickers: [], customFields: {}, comments: [], attachments: [], activity: [],
+        desc: '', start: null, due: null, done: false, completedAt: null, cover: null, coverSize: 'half', stickers: [], customFields: {}, comments: [], attachments: [], activity: [],
         ...c,
         id: c.id || 'c-' + Math.random().toString(36).slice(2, 9),
         title: c.title || c.name || '',

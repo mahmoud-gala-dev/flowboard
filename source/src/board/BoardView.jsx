@@ -7,8 +7,17 @@ import {
   resolveBoardBackground, TRELLO_PHOTOS, TRELLO_SOLIDS, TRELLO_GRADIENTS,
 } from './backgrounds';
 import { uid, fmtDate, downloadJSON, todayISO } from '../shared/store';
+import { CalendarView, TimelineView, DashboardView } from './views';
 
 const TODAY = () => todayISO();
+
+const BOARD_VIEWS = [
+  { id: 'board', key: 'view_board', icon: 'board' },
+  { id: 'table', key: 'view_table', icon: 'list' },
+  { id: 'calendar', key: 'view_calendar', icon: 'calendar' },
+  { id: 'timeline', key: 'view_timeline', icon: 'timeline' },
+  { id: 'dashboard', key: 'view_dashboard', icon: 'chart' },
+];
 
 export default function BoardView({ board, update, t, lang, toasts, confirm, menu, onBack, onSearch, onHelp }) {
   const dnd = useDnd();
@@ -19,7 +28,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
   const [info, setInfo] = useState(null);            // 'background' | 'share' | 'automation' | 'powerups' | 'filters' | 'templates'
   const [bgTab, setBgTab] = useState('colors');      // 'colors' | 'photos' | 'custom'
   const bgFileRef = useRef(null);
-  const [view, setView] = useState('board');         // 'board' | 'table'
+  const [view, setView] = useState('board');         // 'board' | 'table' | 'calendar' | 'timeline' | 'dashboard'
   const [query, setQuery] = useState('');
   const [fLabels, setFLabels] = useState([]);
   const [fMembers, setFMembers] = useState([]);
@@ -76,13 +85,15 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
   });
 
   /* ---------------- card ops ---------------- */
-  const addCard = (listId, title) => {
+  const addCard = (listId, title, due) => {
     if (!title.trim()) return;
     update(d => {
       const b = B(d);
       const l = b.lists.find(x => x.id === listId);
+      if (!l) return;
       const card = newCard(title.trim());
-      if (b.rules?.autoDue && /اليوم|today/i.test(l.name)) card.due = TODAY();
+      if (due) card.due = due;
+      else if (b.rules?.autoDue && /اليوم|today/i.test(l.name)) card.due = TODAY();
       l.cards.push(card);
     });
   };
@@ -92,6 +103,8 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
     const c = l?.cards.find(x => x.id === cardId);
     if (!c) return;
     Object.assign(c, patch);
+    if (Object.prototype.hasOwnProperty.call(patch, 'done')) c.completedAt = patch.done ? new Date().toISOString() : null;
+    if (Object.prototype.hasOwnProperty.call(patch, 'dueComplete')) c.completedAt = patch.dueComplete ? (c.completedAt || new Date().toISOString()) : null;
     if (opts?.log) {
       c.actions = [{ id: uid('a'), at: new Date().toISOString(), text: opts.log }, ...(c.actions || [])].slice(0, 40);
     }
@@ -250,13 +263,19 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
         <button className="board-btn hide-mobile" onClick={() => setInfo('share')}><Icon name="link" size={15} />{lang === 'ar' ? 'مشاركة' : 'Share'}</button>
         <button className="board-btn hide-mobile" onClick={() => setInfo('automation')}><Icon name="sparkle" size={15} />{lang === 'ar' ? 'أتمتة' : 'Automation'}</button>
         <button className="board-btn hide-mobile" onClick={() => setInfo('powerups')}><Icon name="layers" size={15} />Power-Ups</button>
-        <div className="segmented hide-mobile" style={{ marginInlineStart: 4 }}>
-          <button className={cls(view === 'board' && 'is-active')} onClick={() => setView('board')}><Icon name="board" size={14} /></button>
-          <button className={cls(view === 'table' && 'is-active')} onClick={() => setView('table')}><Icon name="list" size={14} /></button>
+        <div className="segmented views-switch" style={{ marginInlineStart: 4 }} title={t('views')}>
+          {BOARD_VIEWS.map(v => (
+            <button key={v.id} className={cls(view === v.id && 'is-active')} title={t(v.key)} onClick={() => setView(v.id)}>
+              <Icon name={v.icon} size={14} /><span className="view-name hide-mobile">{t(v.key)}</span>
+            </button>
+          ))}
         </div>
         <button className="icon-btn" title={t('archived_items')} onClick={() => setArchiveOpen(true)}><Icon name="archive" /></button>
         <button className="icon-btn" title={t('menu')} onClick={(e) => menu.open(e, [
           { label: board.title },
+          { label: t('views') },
+          ...BOARD_VIEWS.map(v => ({ label: t(v.key), icon: v.icon, checked: view === v.id, onClick: () => setView(v.id) })),
+          '-',
           { label: t('add_list'), icon: 'plus', onClick: () => setAddingList(true) },
           { label: t('change_background'), icon: 'image', onClick: () => setInfo('background') },
           { label: lang === 'ar' ? 'قوالب الكروت' : 'Card templates', icon: 'copy', onClick: () => setInfo('templates') },
@@ -281,7 +300,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
         </div>
       )}
 
-      {view === 'board' ? (
+      {view === 'board' && (
         <div className="board-canvas" ref={canvasRef} data-scroller onPointerDown={onCanvasDown}>
           {board.lists.map((list, li) => {
             const hintIndex = dnd.hintFor('cards', list.id);
@@ -394,7 +413,9 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
             )}
           </div>
         </div>
-      ) : (
+      )}
+
+      {view === 'table' && (
         <div className="board-table">
           <table>
             <thead>
@@ -417,6 +438,21 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
             </tbody>
           </table>
         </div>
+      )}
+
+      {view === 'calendar' && (
+        <CalendarView board={board} lang={lang} t={t} matches={matches} update={update}
+          onOpen={(listId, cardId) => setOpenCard({ listId, cardId })} onAddCard={addCard} />
+      )}
+
+      {view === 'timeline' && (
+        <TimelineView board={board} lang={lang} t={t} matches={matches} update={update}
+          onOpen={(listId, cardId) => setOpenCard({ listId, cardId })} />
+      )}
+
+      {view === 'dashboard' && (
+        <DashboardView board={board} lang={lang} t={t} matches={matches}
+          onOpen={(listId, cardId) => setOpenCard({ listId, cardId })} />
       )}
 
       {card && (
@@ -828,6 +864,11 @@ function CardModal({ card, list, board, t, lang, onClose, onChange, onArchive, o
 
         <div className="field-grid">
           <div className="field">
+            <label className="label"><Icon name="calendar" size={13} />{t('start_date')}</label>
+            <input type="date" className="input input-sm" value={card.start || ''}
+              onChange={e => onChange({ start: e.target.value || null }, { log: L('حدّد تاريخ البدء', 'set a start date') })} />
+          </div>
+          <div className="field">
             <label className="label"><Icon name="calendar" size={13} />{t('due')}</label>
             <input type="date" className="input input-sm" value={card.due || ''}
               onChange={e => onChange({ due: e.target.value || null }, { log: L('حدّد تاريخ الاستحقاق', 'set a due date') })} />
@@ -1014,52 +1055,4 @@ function renderMentions(text) {
   return parts.map((p, i) => p.startsWith('@')
     ? <span key={i} className="mention">{p}</span>
     : <span key={i}>{p}</span>);
-}
-
-/* ------------------------------------------------------------------ board calendar */
-function BoardCalendar({ board, t, lang, onOpen, matches }) {
-  const [cursor, setCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
-  const year = cursor.getFullYear(), month = cursor.getMonth();
-  const startDow = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const cells = [];
-  for (let i = 0; i < startDow; i++) cells.push({ date: new Date(year, month, i - startDow + 1), out: true });
-  for (let i = 1; i <= daysInMonth; i++) cells.push({ date: new Date(year, month, i), out: false });
-  while (cells.length % 7 !== 0) cells.push({ date: new Date(year, month + 1, cells.length - daysInMonth - startDow + 1), out: true });
-  const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  const dows = lang === 'ar' ? ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const label = cursor.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { month: 'long', year: 'numeric' });
-  const cards = board.lists.flatMap(l => l.cards.filter(matches).map(c => ({ card: c, list: l })));
-
-  return (
-    <div className="board-cal">
-      <div className="cal-head">
-        <button className="icon-btn" onClick={() => setCursor(new Date(year, month - 1, 1))}><Icon name="chevron" style={{ transform: lang === 'ar' ? 'rotate(180deg)' : 'none' }} /></button>
-        <div className="cal-month">{label}</div>
-        <button className="icon-btn" onClick={() => setCursor(new Date(year, month + 1, 1))}><Icon name="chevron" /></button>
-        <div className="grow" />
-        <button className="btn btn-sm" onClick={() => { const d = new Date(); setCursor(new Date(d.getFullYear(), d.getMonth(), 1)); }}>{t('today')}</button>
-      </div>
-      <div className="cal-grid">
-        {dows.map(d => <div className="cal-dow" key={d}>{d}</div>)}
-        {cells.map((cell, i) => {
-          const key = iso(cell.date);
-          const day = cards.filter(({ card }) => card.due === key);
-          const isToday = key === TODAY();
-          return (
-            <div key={i} className={cls('cal-cell', cell.out && 'is-out', isToday && 'is-today')}>
-              <div className="cal-num">{cell.date.getDate()}</div>
-              {day.slice(0, 3).map(({ card, list }) => (
-                <div className="cal-task" key={card.id} onClick={() => onOpen(list.id, card.id)} title={list.name}>
-                  <span className="dot" style={{ background: list.color }} />
-                  <span>{card.title}</span>
-                </div>
-              ))}
-              {day.length > 3 && <div className="tiny muted">+{day.length - 3}</div>}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
 }

@@ -47,6 +47,8 @@ const P = {
   calendarCheck: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4',
   drag: 'M12 3v18M3 12h18M12 3l-2 2M12 3l2 2M12 21l-2-2M12 21l2-2M3 12l2-2M3 12l2 2M21 12l-2-2M21 12l-2 2',
   image: 'M3 5h18v14H3zM8.5 10.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM21 16.5l-5.5-5.5L9 17.5M3 18.5l4-4',
+  timeline: 'M3 6h7M3 12h13M3 18h5M5 4v4M11 10v4M17 16v4M20 6h1',
+  chart: 'M4 20V11M10 20V4M16 20v-7M3 20h18',
 };
 
 export function Icon({ name, size = 18, className = '', style }) {

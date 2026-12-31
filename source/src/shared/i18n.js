@@ -212,6 +212,33 @@ export const DICT = {
   loading: ['بيحمّل…', 'Loading…'],
 };
 
+/* board views: calendar / timeline / dashboard */
+Object.assign(DICT, {
+  view_table: ['جدول', 'Table'],
+  view_calendar: ['تقويم', 'Calendar'],
+  view_timeline: ['تايم لاين', 'Timeline'],
+  view_dashboard: ['لوحة المعلومات', 'Dashboard'],
+  cal_no_due: ['الكروت اللي من غير تاريخ استحقاق مش بتظهر في التقويم', 'Cards without a due date are not shown on the calendar'],
+  no_cards_day: ['مفيش كروت في اليوم ده', 'No cards on this day'],
+  no_cards: ['مفيش كروت', 'No cards'],
+  total_cards: ['إجمالي الكروت', 'Total cards'],
+  completed_cards: ['خلصت', 'Completed'],
+  due_soon: ['مستحقة قريب', 'Due soon'],
+  cards_per_list: ['الكروت حسب القايمة', 'Cards per list'],
+  cards_per_label: ['الكروت حسب الملصق', 'Cards per label'],
+  completed_over_time: ['اللي خلص مع الوقت (٨ أسابيع)', 'Completed over time (8 weeks)'],
+  overdue_cards: ['كروت متأخرة', 'Overdue cards'],
+  timeline_hint: ['اسحب الشريط تنقله في الوقت، واسحب طرفه تغيّر البداية أو النهاية', 'Drag a bar to reschedule it, drag its edge to change the start or due date'],
+  no_dated_cards: ['مفيش كروت بتواريخ في البورد ده', 'No dated cards on this board'],
+  no_dates: ['كارت من غير تواريخ', 'cards without dates'],
+  zoom_day: ['يوم', 'Day'],
+  zoom_week: ['أسبوع', 'Week'],
+  zoom_month: ['شهر', 'Month'],
+  none_label: ['بدون ملصق', 'No label'],
+  filtered_by: ['مفلتر بـ', 'Filtered by'],
+  clear_filter: ['شيل الفلتر', 'Clear filter'],
+});
+
 export function makeT(lang) {
   const i = lang === 'ar' ? 0 : 1;
   return (key) => {

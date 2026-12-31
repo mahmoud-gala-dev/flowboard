@@ -38,7 +38,7 @@ background*, *Add a card cover*, *Create and customize a board*) and Trello's bo
 | Card archive, list archive, bulk actions, activity log | ✅ |
 | Search, filters (label / member / due), command palette | ✅ |
 | Board and Table views | ✅ |
-| Calendar / Timeline / Map / Dashboard views | ❌ |
+| Calendar / Timeline / Map / Dashboard views | ➕ Calendar (month grid, day panel, drag a card to another day), Timeline (start→due bars, day/week/month zoom, grouped by list or label, drag to reschedule) and Dashboard (cards per list, cards per label, due soon, overdue, completed per week). Map ❌ |
 | Butler automation | Partial — two built-in rules |
 | Power-Ups (Slack, Drive, Jira…) | ❌ needs a server and integrations |
 | Card mirroring, card aging, card counts | ❌ |
