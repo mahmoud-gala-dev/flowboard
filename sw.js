@@ -1,6 +1,6 @@
 /* Flowboard service worker — app shell offline cache.
    Bump CACHE when the shell changes. */
-const CACHE = 'flowboard-shell-v4-2026-12-31';
+const CACHE = 'flowboard-shell-v5-2026-12-31';
 const SHELL = [
   './',
   './index.html',
@@ -46,13 +46,19 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
+  // Stale-while-revalidate: serve the cached copy fast, refresh it in the
+  // background so a new deploy lands on the next load instead of never.
   e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      if (res && res.ok) {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-      }
-      return res;
-    }).catch(() => caches.match('./offline.html')))
+    caches.match(req).then((hit) => {
+      const net = fetch(req).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      }).catch(() => null);
+      if (hit) { e.waitUntil(net); return hit; }
+      return net.then((res) => res || caches.match('./offline.html'));
+    })
   );
 });
