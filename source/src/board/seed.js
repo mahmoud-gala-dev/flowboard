@@ -85,37 +85,38 @@ export function newBoard(title, desc, backgroundId) {
   };
 }
 
-export function seedBoard() {
+export function seedBoard(lang = 'ar') {
+  const ar = lang !== 'en';
   const d = (offset) => {
     const dt = new Date(todayISO() + 'T00:00:00');
     dt.setDate(dt.getDate() + offset);
     return dt.toISOString().slice(0, 10);
   };
-  const b = newBoard('خطة الأسبوع', 'بورد تجريبي — عدّل فيه أو امسحه زي ما تحب', 'grad-blue');
+  const b = newBoard(ar ? 'خطة الأسبوع' : 'My week', ar ? 'بورد تجريبي — عدّل فيه أو امسحه زي ما تحب' : 'A sample board — edit it or delete it freely', 'grad-blue');
   b.starred = true;
-  const todo = newList('للتنفيذ', '#8b93a1');
-  const doing = newList('شغال عليه', '#1f6fd0');
-  const done = newList('خلص', '#12894f');
+  const todo = newList(ar ? 'للتنفيذ' : 'To do', '#8b93a1');
+  const doing = newList(ar ? 'شغال عليه' : 'Doing', '#1f6fd0');
+  const done = newList(ar ? 'خلص' : 'Done', '#12894f');
   todo.cards = [
-    newCard('مراجعة تقرير العميل قبل الإرسال', {
-      desc: 'أراجع الأرقام والملاحظات، وأبعت نسخة PDF.',
+    newCard(ar ? 'مراجعة تقرير العميل قبل الإرسال' : 'Review the client report before sending', {
+      desc: ar ? 'أراجع الأرقام والملاحظات، وأبعت نسخة PDF.' : 'Check the numbers and notes, then send a PDF.',
       labelIds: ['lb-work', 'lb-urgent'],
       start: d(-2),
       due: d(0),
       checklist: [
-        { id: uid('k'), text: 'مراجعة الأرقام', done: true },
-        { id: uid('k'), text: 'تنسيق الجدول', done: false },
-        { id: uid('k'), text: 'إرسال نسخة PDF', done: false },
+        { id: uid('k'), text: ar ? 'مراجعة الأرقام' : 'Check the numbers', done: true },
+        { id: uid('k'), text: ar ? 'تنسيق الجدول' : 'Format the table', done: false },
+        { id: uid('k'), text: ar ? 'إرسال نسخة PDF' : 'Send the PDF', done: false },
       ],
     }),
-    newCard('حجز موعد dentist', { labelIds: ['lb-personal'], start: d(0), due: d(2) }),
-    newCard('فكرة: أداة تتبع المصاريف', { labelIds: ['lb-idea'], desc: 'فكرة سريعة أكتبها هنا لحد ما أفضى لها.' }),
+    newCard(ar ? 'حجز موعد dentist' : 'Book a dentist appointment', { labelIds: ['lb-personal'], start: d(0), due: d(2) }),
+    newCard(ar ? 'فكرة: أداة تتبع المصاريف' : 'Idea: an expense tracker', { labelIds: ['lb-idea'], desc: ar ? 'فكرة سريعة أكتبها هنا لحد ما أفضى لها.' : 'A quick idea to keep until there is time.' }),
   ];
   doing.cards = [
-    newCard('تحسين أداء صفحة المشروع', { labelIds: ['lb-work'], cover: '#C377E0', start: d(-1), due: d(4) }),
+    newCard(ar ? 'تحسين أداء صفحة المشروع' : 'Speed up the project page', { labelIds: ['lb-work'], cover: '#C377E0', start: d(-1), due: d(4) }),
   ];
   done.cards = [
-    newCard('تسليم التقرير اليومي', { labelIds: ['lb-work'], done: true, completedAt: new Date().toISOString(), due: d(-1) }),
+    newCard(ar ? 'تسليم التقرير اليومي' : 'Send the daily report', { labelIds: ['lb-work'], done: true, completedAt: new Date().toISOString(), due: d(-1) }),
   ];
   b.lists = [todo, doing, done];
   return { version: 1, boards: [b], updatedAt: new Date().toISOString() };

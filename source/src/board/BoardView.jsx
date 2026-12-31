@@ -8,6 +8,7 @@ import {
 } from './backgrounds';
 import { uid, fmtDate, downloadJSON, todayISO } from '../shared/store';
 import { CalendarView, TimelineView, DashboardView } from './views';
+import CardBack from './CardBack';
 
 const TODAY = () => todayISO();
 
@@ -19,7 +20,7 @@ const BOARD_VIEWS = [
   { id: 'dashboard', key: 'view_dashboard', icon: 'chart' },
 ];
 
-export default function BoardView({ board, update, t, lang, toasts, confirm, menu, onBack, onSearch, onHelp }) {
+export default function BoardView({ board, update, t, lang, toasts, confirm, menu, onBack, onSearch, onHelp, settings = {}, onSettings }) {
   const dnd = useDnd();
   const [openCard, setOpenCard] = useState(null);
   const [composer, setComposer] = useState(null);
@@ -239,7 +240,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
   const totalCards = board.lists.reduce((n, l) => n + l.cards.length, 0);
 
   return (
-    <div className={cls('main', 'board-text-' + bgMode, (bg.type === 'photo' || bg.type === 'custom') && 'board-has-photo')}
+    <div className={cls('main', 'board-text-' + bgMode, (bg.type === 'photo' || bg.type === 'custom') && 'board-has-photo', settings.compactCards && 'is-compact')}
       style={{ ...bgStyle, '--board-fg': bgFg }}>
       <div className="board-head">
         <button className="icon-btn" onClick={onBack} title={t('boards')}><Icon name="chevron" style={{ transform: lang === 'ar' ? 'rotate(180deg)' : 'none' }} /></button>
@@ -330,7 +331,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
                     ])}>
                     <span className="list-color" style={{ background: list.color }} />
                     {!list.collapsed && <span className="list-name">{list.name}</span>}
-                    {!list.collapsed && <span className="list-count">{visible.length}</span>}
+                    {!list.collapsed && settings.showCounts !== false && <span className="list-count">{visible.length}</span>}
                     <button className="icon-btn" style={{ width: 26, height: 26 }} title={list.collapsed ? t('expand') : t('collapse')}
                       onClick={() => patchList(list.id, { collapsed: !list.collapsed })}>
                       <Icon name="chevronDown" size={15} style={{ transform: list.collapsed ? (lang === 'ar' ? 'rotate(90deg)' : 'rotate(-90deg)') : 'none' }} />
@@ -456,7 +457,7 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
       )}
 
       {card && (
-        <CardModal card={card} list={listOfCard} board={board} t={t} lang={lang}
+        <CardBack card={card} list={listOfCard} board={board} t={t} lang={lang} settings={settings}
           onClose={() => setOpenCard(null)}
           onChange={(patch, opts) => patchCard(listOfCard.id, card.id, patch, opts)}
           onArchive={() => archiveCard(listOfCard.id, card.id)}
@@ -466,6 +467,9 @@ export default function BoardView({ board, update, t, lang, toasts, confirm, men
           }}
           onDuplicate={() => duplicateCard(listOfCard.id, card.id)}
           onMove={(toListId) => { moveCard(card.id, listOfCard.id, toListId, 9999); setOpenCard({ listId: toListId, cardId: card.id }); }}
+          onAddLabel={(name, color) => update(d => { B(d).labels.push({ id: uid('lb'), name: { ar: name, en: name }, color }); })}
+          onPatchLabel={(id, patch) => update(d => { const l = B(d).labels.find(x => x.id === id); if (l) Object.assign(l, patch); })}
+          onBoardPatch={(patch) => update(d => { d.settings = { ...(d.settings || {}), ...patch }; })}
         />
       )}
 
@@ -777,282 +781,4 @@ function Composer({ t, onSubmit, onCancel }) {
       </div>
     </div>
   );
-}
-
-/* ------------------------------------------------------------------ card back */
-function CardModal({ card, list, board, t, lang, onClose, onChange, onArchive, onDelete, onDuplicate, onMove }) {
-  const [checkText, setCheckText] = useState('');
-  const [attUrl, setAttUrl] = useState('');
-  const [attName, setAttName] = useState('');
-  const [commentText, setCommentText] = useState('');
-  const [imgUrl, setImgUrl] = useState(card.coverImage || '');
-  const doneChecks = card.checklist.filter(c => c.done).length;
-  const pct = card.checklist.length ? Math.round((doneChecks / card.checklist.length) * 100) : 0;
-  const L = (ar, en) => (lang === 'ar' ? ar : en);
-
-  const addCheck = () => {
-    if (!checkText.trim()) return;
-    onChange({ checklist: [...card.checklist, { id: uid('k'), text: checkText.trim(), done: false }] }, { log: L('أضاف عنصر تشيك ليست', 'added a checklist item') });
-    setCheckText('');
-  };
-  const addComment = () => {
-    const v = commentText.trim();
-    if (!v) return;
-    onChange({ comments: [{ id: uid('cm'), text: v, at: new Date().toISOString(), by: 'م' }, ...(card.comments || [])] }, { log: L('أضاف تعليق', 'commented') });
-    setCommentText('');
-  };
-  const addFile = (file) => {
-    if (!file) return;
-    if (file.size > 700 * 1024) { alert(L('الملف كبير — الحد 700 كيلوبايت', 'File too large — 700KB max')); return; }
-    const fr = new FileReader();
-    fr.onload = () => onChange({ attachments: [...(card.attachments || []), { id: uid('at'), name: file.name, url: String(fr.result), inline: true }] }, { log: L('رفع ملف صغير', 'uploaded a small file') });
-    fr.readAsDataURL(file);
-  };
-  const addAttachment = () => {
-    if (!attUrl.trim()) return;
-    const url = attUrl.trim().startsWith('http') ? attUrl.trim() : 'https://' + attUrl.trim();
-    onChange({ attachments: [...(card.attachments || []), { id: uid('at'), name: attName.trim() || url, url }] }, { log: L('أضاف مرفق', 'added an attachment') });
-    setAttUrl(''); setAttName('');
-  };
-
-  return (
-    <Modal open onClose={onClose} size="modal-lg" title={card.title || t('card_title')} sub={list?.name}
-      footer={<>
-        <button className="btn btn-ghost" onClick={onDuplicate}><Icon name="copy" size={15} />{t('duplicate')}</button>
-        <button className="btn btn-ghost" onClick={onArchive}><Icon name="archive" size={15} />{t('archive')}</button>
-        <button className="btn btn-ghost btn-danger" onClick={onDelete}><Icon name="trash" size={15} />{t('delete')}</button>
-        <div className="grow" />
-        <button className="btn btn-primary" onClick={onClose}>{t('save')}</button>
-      </>}>
-      <div className="col card-back" style={{ gap: 18, paddingBottom: 14 }}>
-        {card.coverImage ? <div className="card-detail-cover" style={{ backgroundImage: `url(${card.coverImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
-          : card.cover ? <div className="card-detail-cover" style={{ background: card.cover }} /> : null}
-        <input className="input" style={{ fontSize: 16, fontWeight: 700 }} value={card.title}
-          onChange={e => onChange({ title: e.target.value }, { noHistory: true })} />
-
-        <div className="card-section">
-          <div className="card-section-title"><Icon name="tag" />{t('labels')}</div>
-          <div className="label-picker">
-            {board.labels.map(l => {
-              const on = card.labelIds.includes(l.id);
-              return (
-                <button key={l.id} className={cls('label-opt', on && 'is-on')} style={{ background: l.color }}
-                  onClick={() => onChange({ labelIds: on ? card.labelIds.filter(x => x !== l.id) : [...card.labelIds, l.id] }, { log: L('عدّل الملصقات', 'changed labels') })}>
-                  {l.name[lang] || l.name.ar}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="card-section">
-          <div className="card-section-title"><Icon name="home" />{L('الأعضاء', 'Members')}</div>
-          <div className="row wrap">
-            {(board.members || []).map(m => {
-              const on = (card.memberIds || []).includes(m.id);
-              return (
-                <button key={m.id} className={cls('member-opt', on && 'is-on')}
-                  onClick={() => onChange({ memberIds: on ? card.memberIds.filter(x => x !== m.id) : [...(card.memberIds || []), m.id] }, { log: L('عدّل الأعضاء', 'changed members') })}>
-                  <span className="avatar avatar-sm" style={{ background: m.color }}>{m.initials}</span>
-                  <span className="small">{m.name[lang] || m.name.ar}</span>
-                  {on ? <Icon name="check" size={13} /> : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="field-grid">
-          <div className="field">
-            <label className="label"><Icon name="calendar" size={13} />{t('start_date')}</label>
-            <input type="date" className="input input-sm" value={card.start || ''}
-              onChange={e => onChange({ start: e.target.value || null }, { log: L('حدّد تاريخ البدء', 'set a start date') })} />
-          </div>
-          <div className="field">
-            <label className="label"><Icon name="calendar" size={13} />{t('due')}</label>
-            <input type="date" className="input input-sm" value={card.due || ''}
-              onChange={e => onChange({ due: e.target.value || null }, { log: L('حدّد تاريخ الاستحقاق', 'set a due date') })} />
-          </div>
-          <div className="field">
-            <label className="label"><Icon name="clock" size={13} />{L('تنبيه', 'Reminder')}</label>
-            <select className="select input-sm" value={card.reminder || ''}
-              onChange={e => onChange({ reminder: e.target.value || null }, { log: L('حدّد تنبيه', 'set a reminder') })}>
-              <option value="">{t('none')}</option>
-              {REMINDERS.map(r => <option key={r.id} value={r.id}>{lang === 'ar' ? r.ar : r.en}</option>)}
-            </select>
-          </div>
-          <div className="field">
-            <label className="label"><Icon name="check" size={13} />{L('تم الاستحقاق', 'Due complete')}</label>
-            <button className={cls('btn btn-sm', card.dueComplete && 'btn-primary')}
-              onClick={() => onChange({ dueComplete: !card.dueComplete }, { log: L('غيّر حالة الاستحقاق', 'toggled due complete') })}>
-              <Icon name="check" size={14} />{card.dueComplete ? L('مكتمل', 'Complete') : L('لسه', 'Mark complete')}
-            </button>
-          </div>
-          <div className="field">
-            <label className="label"><Icon name="check" size={13} />{t('mark_done')}</label>
-            <button className={cls('btn btn-sm', card.done && 'btn-primary')} onClick={() => onChange({ done: !card.done }, { log: L('غيّر الإتمام', 'toggled done') })}>
-              <Icon name="check" size={14} />{card.done ? t('mark_undone') : t('mark_done')}
-            </button>
-          </div>
-          <div className="field">
-            <label className="label"><Icon name="link" size={13} />{L('نسخة مرتبطة', 'Mirror')}</label>
-            <button className={cls('btn btn-sm', card.mirrorOf && 'btn-primary')}
-              onClick={() => onChange({ mirrorOf: card.mirrorOf ? null : { title: card.title, at: new Date().toISOString() } }, { log: L('ربط الكارت بنسخة', 'linked a mirror') })}>
-              <Icon name="link" size={14} />{card.mirrorOf ? L('مرتبط', 'Mirrored') : L('اربط', 'Link')}
-            </button>
-          </div>
-          <div className="field">
-            <label className="label"><Icon name="subtask" size={13} />{t('move_to')}</label>
-            <select className="select input-sm" value={list?.id || ''} onChange={e => onMove(e.target.value)}>
-              {board.lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-          </div>
-        </div>
-
-        <div className="card-section">
-          <div className="card-section-title"><Icon name="list" />{t('card_desc')}</div>
-          <textarea className="textarea" value={card.desc} placeholder={t('card_desc_ph')}
-            onChange={e => onChange({ desc: e.target.value }, { noHistory: true })} />
-        </div>
-
-        <div className="card-section">
-          <div className="card-section-title"><Icon name="check" />{t('checklist')} {card.checklist.length > 0 && <span className="tiny muted">{doneChecks}/{card.checklist.length}</span>}</div>
-          {card.checklist.length > 0 && <div className="mb-2"><Progress value={pct} /></div>}
-          {card.checklist.map(item => (
-            <div key={item.id} className={cls('check-row', item.done && 'is-done')}>
-              <Checkbox checked={item.done} onChange={(v) => onChange({ checklist: card.checklist.map(x => x.id === item.id ? { ...x, done: v } : x) })} />
-              <span className="check-text">{item.text}</span>
-              <button className="icon-btn" style={{ width: 26, height: 26 }} onClick={() => onChange({ checklist: card.checklist.filter(x => x.id !== item.id) })}><Icon name="x" size={14} /></button>
-            </div>
-          ))}
-          <div className="row mt-2">
-            <input className="input input-sm" placeholder={t('checklist_ph')} value={checkText}
-              onChange={e => setCheckText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCheck(); } }} />
-            <button className="btn btn-sm" onClick={addCheck}><Icon name="plus" size={15} />{t('add')}</button>
-          </div>
-        </div>
-
-        <div className="card-section">
-          <div className="card-section-title"><Icon name="link" />{L('المرفقات', 'Attachments')}</div>
-          {(card.attachments || []).map(a => (
-            <div key={a.id} className="row" style={{ padding: '4px 0' }}>
-              <Icon name="link" size={14} />
-              <a className="small grow truncate" href={a.url} target="_blank" rel="noreferrer">{a.name}</a>
-              <button className="icon-btn" style={{ width: 26, height: 26 }} onClick={() => onChange({ attachments: card.attachments.filter(x => x.id !== a.id) })}><Icon name="x" size={13} /></button>
-            </div>
-          ))}
-          <div className="row mt-2">
-            <input className="input input-sm" placeholder="https://…" value={attUrl} onChange={e => setAttUrl(e.target.value)} />
-            <input className="input input-sm" placeholder={L('اسم الرابط', 'Link name')} value={attName} onChange={e => setAttName(e.target.value)} style={{ maxWidth: 140 }} />
-            <button className="btn btn-sm" onClick={addAttachment}><Icon name="plus" size={14} /></button>
-            <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
-              <Icon name="upload" size={14} />
-              <input type="file" hidden onChange={e => { addFile(e.target.files?.[0]); e.target.value = ''; }} />
-            </label>
-          </div>
-        </div>
-
-        <div className="card-section">
-          <div className="card-section-title"><Icon name="board" />{t('cover')}</div>
-          <div className="row wrap">
-            <button className="chip" onClick={() => onChange({ cover: null, coverImage: null })}>{t('none')}</button>
-            {COVERS.map(c => (
-              <button key={c} onClick={() => onChange({ cover: c, coverImage: null })} style={{ width: 26, height: 22, borderRadius: 6, background: c, border: card.cover === c ? '2px solid var(--text)' : '2px solid transparent' }} />
-            ))}
-          </div>
-          <div className="bg-photo-grid mt-2">
-            {TRELLO_PHOTOS.map(p => (
-              <button key={p.id} className={cls('bg-photo bg-photo-sm', card.coverImage === p.src && 'is-on')}
-                title={backgroundName(p.id, lang)} style={{ backgroundImage: `url(${p.thumb || p.src})` }}
-                onClick={() => onChange({ coverImage: p.src, cover: null }, { log: L('غيّر الغلاف', 'changed cover') })} />
-            ))}
-          </div>
-          <div className="row wrap mt-2">
-            <input className="input input-sm" placeholder={L('رابط صورة', 'Image URL')} value={imgUrl} onChange={e => setImgUrl(e.target.value)} style={{ width: 190 }} />
-            <button className="btn btn-sm" onClick={() => onChange({ coverImage: imgUrl.trim() || null, cover: null }, { log: L('غيّر الغلاف', 'changed cover') })}>{t('save')}</button>
-          </div>
-          <div className="row-between mt-2">
-            <span className="small muted">{t('bg_size')}</span>
-            <div className="segmented">
-              <button className={cls((card.coverSize || 'half') === 'half' && 'is-active')} onClick={() => onChange({ coverSize: 'half' })}>{t('cover_half')}</button>
-              <button className={cls(card.coverSize === 'full' && 'is-active')} onClick={() => onChange({ coverSize: 'full' })}>{t('cover_full')}</button>
-            </div>
-          </div>
-        </div>
-
-        {(board.customFields || []).length > 0 && (
-          <div className="card-section">
-            <div className="card-section-title"><Icon name="settings" />{L('حقول مخصصة', 'Custom fields')}</div>
-            <div className="field-grid">
-              {board.customFields.map(f => {
-                const val = (card.fields || {})[f.id];
-                const setVal = (v) => onChange({ fields: { ...(card.fields || {}), [f.id]: v } }, { noHistory: true });
-                return (
-                  <div className="field" key={f.id}>
-                    <label className="label">{f.name[lang] || f.name.ar}</label>
-                    {f.type === 'dropdown' ? (
-                      <select className="select input-sm" value={val || ''} onChange={e => setVal(e.target.value)}>
-                        <option value="">{t('none')}</option>
-                        {((f.options && (f.options[lang] || f.options.ar)) || []).map(o => <option key={o} value={o}>{o}</option>)}
-                      </select>
-                    ) : f.type === 'checkbox' ? (
-                      <button className={cls('btn btn-sm', val && 'btn-primary')} onClick={() => setVal(!val)}>
-                        <Icon name="check" size={14} />{val ? L('أيوه', 'Yes') : L('لأ', 'No')}
-                      </button>
-                    ) : (
-                      <input className="input input-sm" type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
-                        value={val || ''} onChange={e => setVal(e.target.value)} />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        <div className="card-section">
-          <div className="card-section-title"><Icon name="edit" />{L('تعليقات', 'Comments')}</div>
-          {(card.comments || []).map(c => (
-            <div key={c.id} className="comment-row">
-              <span className="avatar avatar-sm">{c.by || 'م'}</span>
-              <div className="grow">
-                <div className="small">{renderMentions(c.text)}</div>
-                <div className="tiny muted">{new Date(c.at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' })}</div>
-              </div>
-              <button className="icon-btn" style={{ width: 22, height: 22 }} onClick={() => onChange({ comments: card.comments.filter(x => x.id !== c.id) })}><Icon name="x" size={11} /></button>
-            </div>
-          ))}
-          <div className="row mt-2">
-            <input className="input input-sm" value={commentText} placeholder={L('اكتب تعليق… اكتب @ للإشارة', 'Write a comment… type @ to mention')}
-              onChange={e => setCommentText(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addComment(); } }} />
-            <button className="btn btn-sm" onClick={() => setCommentText(v => v + '@' + ((board.members?.[1]?.name?.[lang]) || 'محمود') + ' ')}>@</button>
-            <button className="btn btn-sm" onClick={addComment}><Icon name="plus" size={14} /></button>
-          </div>
-        </div>
-
-        <div className="card-section">
-          <div className="card-section-title"><Icon name="clock" />{L('النشاط', 'Activity')}</div>
-          {(card.actions || []).length === 0 ? <div className="tiny muted">{L('مفيش نشاط لسه', 'No activity yet')}</div> : (
-            <div className="activity">
-              {(card.actions || []).slice(0, 12).map(a => (
-                <div key={a.id} className="act">
-                  <Icon name="check" size={13} />
-                  <span className="grow">{a.text}</span>
-                  <span className="tiny muted">{new Date(a.at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' })}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function renderMentions(text) {
-  const parts = String(text || '').split(/(@[\w\u0600-\u06FF]+)/g);
-  return parts.map((p, i) => p.startsWith('@')
-    ? <span key={i} className="mention">{p}</span>
-    : <span key={i}>{p}</span>);
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useFlowDoc, downloadJSON, readJSONFile, uid } from '../shared/store';
+import { useFlowDoc, downloadJSON, readJSONFile, uid, fmtDate } from '../shared/store';
 import { trelloExportDoc, trelloImportDoc } from '../shared/trello';
 import { makeT } from '../shared/i18n';
 import {
@@ -7,6 +7,7 @@ import {
   CommandPalette, Modal, EmptyState, ThemeToggle, LangToggle,
 } from '../shared/ui';
 import BoardView from './BoardView';
+import HomePage from './HomePage';
 import { seedBoard, newBoard, newList } from './seed';
 import { allBackgrounds, boardTileStyle, boardTextColor, TRELLO_PHOTOS, backgroundName } from './backgrounds';
 
@@ -14,12 +15,20 @@ export default function BoardApp() {
   const [theme, setTheme] = useTheme();
   const [lang, setLang] = useLang();
   const t = useMemo(() => makeT(lang), [lang]);
-  const { doc, ready, update, replace, undo, redo, canUndo, canRedo } = useFlowDoc('flowboard-v1', seedBoard);
+  const { doc, ready, update, replace, undo, redo, canUndo, canRedo } = useFlowDoc('flowboard-v1', () => seedBoard(lang));
   const [route, setRoute] = useState(() => localStorage.getItem('flowboard-route') || '');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [tplOpen, setTplOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [cardsOpen, setCardsOpen] = useState(false);
+  const [appsOpen, setAppsOpen] = useState(false);
+  const [labsOpen, setLabsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [prof, setProf] = useState(null);
   const [draft, setDraft] = useState({ title: '', desc: '', background: 'grad-blue' });
   const fileRef = useRef(null);
   const toasts = useToasts();
@@ -49,6 +58,40 @@ export default function BoardApp() {
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo, toasts, t]);
 
+  /* splash: hide as soon as the document is ready */
+  useEffect(() => {
+    if (!ready) return;
+    const el = document.getElementById('splash');
+    if (!el) return;
+    const a = setTimeout(() => {
+      el.classList.add('is-hidden');
+      const b = setTimeout(() => el.remove(), 520);
+    }, 220);
+    return () => clearTimeout(a);
+  }, [ready]);
+
+  const profile = doc?.profile || { name: 'محمود', initials: 'م', color: '#0C66E4' };
+  const settings = doc?.settings || {};
+  const dueSoon = useMemo(() => {
+    const out = [];
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const soon = iso(new Date(today.getTime() + 3 * 86400000));
+    (doc?.boards || []).filter(b => !b.closed).forEach(b => (b.lists || []).forEach(l => (l.cards || []).forEach(c => {
+      if (c.done || !c.due) return;
+      if (c.due <= soon) out.push({ id: c.id, title: c.title, due: c.due, boardId: b.id, board: b.title, list: l.name, overdue: c.due < iso(today) });
+    })));
+    return out.sort((a, b) => a.due.localeCompare(b.due));
+  }, [doc]);
+
+  const activityFeed = useMemo(() => {
+    const out = [];
+    (doc?.boards || []).forEach(b => (b.lists || []).forEach(l => (l.cards || []).forEach(c => (c.actions || []).forEach(a => out.push({
+      id: a.id, at: a.at, text: a.text, card: c.title, list: l.name, board: b.title, boardId: b.id,
+    })))));
+    return out.sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 80);
+  }, [doc]);
+
   const paletteItems = useMemo(() => {
     const items = [];
     boards.forEach(b => {
@@ -77,6 +120,8 @@ function normalizeDoc(raw) {
     backgroundImage: b.backgroundImage || null,
     color: b.color || undefined,
     starred: !!b.starred,
+    closed: !!b.closed,
+    updatedAt: b.updatedAt || null,
     labels: Array.isArray(b.labels) ? b.labels : [],
     rules: b.rules || {},
     archive: b.archive && Array.isArray(b.archive.cards) ? { cards: b.archive.cards, lists: b.archive.lists || [] } : { cards: [], lists: [] },
@@ -96,6 +141,9 @@ function normalizeDoc(raw) {
       })),
     })),
   }));
+  if (!data.workspace) data.workspace = { name: 'مساحة العمل' };
+  if (!data.profile) data.profile = { name: 'محمود', initials: 'م', color: '#0C66E4' };
+  if (!data.settings) data.settings = { compactCards: false, showCounts: true, colorblind: false };
   if (!data.version) data.version = 1;
   return data;
 }
@@ -156,22 +204,43 @@ function normalizeDoc(raw) {
   return (
     <I18nProvider lang={lang} setLang={setLang} t={t}>
       <div className="app">
-        <header className="topbar">
-          <button className="brand" onClick={() => setRoute('')} title={t('boards')}>
-            <span className="brand-mark">F</span>
-            <span>
-              <span style={{ display: 'block', lineHeight: 1.1 }}>{t('app_board')}</span>
-              <span className="brand-sub">{t('tagline_board')}</span>
+        <header className="tbar">
+          <button className="tbar-brand" onClick={() => setRoute('')} title={t('boards')}>
+            <span className="tbar-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="3" width="8" height="18" rx="2" fill="#fff" /><rect x="13" y="3" width="8" height="11" rx="2" fill="#fff" opacity=".82" /></svg>
             </span>
+            <span className="tbar-word">Flowboard</span>
           </button>
-          <div className="topbar-spacer" />
-          <div className="topbar-tools">
-            <button className="icon-btn hide-mobile" title={t('undo')} disabled={!canUndo} onClick={undo} style={{ opacity: canUndo ? 1 : .35 }}><Icon name="undo" /></button>
-            <button className="icon-btn hide-mobile" title={t('redo')} disabled={!canRedo} onClick={redo} style={{ opacity: canRedo ? 1 : .35 }}><Icon name="redo" /></button>
-            <button className="icon-btn" title={t('search')} onClick={() => setPaletteOpen(true)}><Icon name="search" /></button>
+          <button className="tbar-item" onClick={() => setAppsOpen(true)}><Icon name="layers" size={15} />{t('applications')}</button>
+
+          <div className="tbar-spacer" />
+
+          <button className="tbar-search" onClick={() => setPaletteOpen(true)} title={t('search')}>
+            <Icon name="search" size={16} />
+            <span className="truncate">{t('search')}</span>
+          </button>
+          <button className="tbar-create" onClick={() => setCreating(true)}><Icon name="plus" size={15} />{lang === 'ar' ? 'إنشاء' : 'Create'}</button>
+          <button className="tbar-icon" title={t('notifications')} onClick={() => setNotifOpen(true)}>
+            <Icon name="inbox" size={17} />
+            {dueSoon.length > 0 && <span className="tbar-badge">{dueSoon.length}</span>}
+          </button>
+          <button className="tbar-avatar" title={t('profile')} style={{ background: profile.color }}
+            onClick={(e) => menu.open(e, [
+              { label: profile.name },
+              { label: t('profile'), icon: 'home', onClick: () => { setProf({ ...profile }); setProfileOpen(true); } },
+              { label: t('activity'), icon: 'clock', onClick: () => setActivityOpen(true) },
+              { label: t('settings'), icon: 'settings', onClick: () => setSettingsOpen(true) },
+              '-',
+              { label: t('theme') + ': ' + (theme === 'dark' ? t('dark') : t('light')), icon: theme === 'dark' ? 'sun' : 'moon', onClick: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
+              { label: t('language') + ': ' + (lang === 'ar' ? 'العربية' : 'English'), icon: 'globe', onClick: () => setLang(lang === 'ar' ? 'en' : 'ar') },
+            ])}>{profile.initials}</button>
+
+          <div className="tbar-tools">
+            <button className="tbar-icon" title={t('undo')} disabled={!canUndo} onClick={undo} style={{ opacity: canUndo ? 1 : .4 }}><Icon name="undo" size={16} /></button>
+            <button className="tbar-icon" title={t('redo')} disabled={!canRedo} onClick={redo} style={{ opacity: canRedo ? 1 : .4 }}><Icon name="redo" size={16} /></button>
             <ThemeToggle theme={theme} setTheme={setTheme} lang={lang} />
             <LangToggle lang={lang} setLang={setLang} />
-            <button className="icon-btn" title={t('menu')} onClick={dataMenu}><Icon name="more" /></button>
+            <button className="tbar-icon" title={t('menu')} onClick={dataMenu}><Icon name="more" size={17} /></button>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onImport} />
           </div>
         </header>
@@ -187,68 +256,191 @@ function normalizeDoc(raw) {
             toasts={toasts}
             confirm={confirm}
             menu={menu}
+            settings={settings}
             onBack={() => setRoute('')}
             onSearch={() => setPaletteOpen(true)}
             onHelp={() => setHelpOpen(true)}
+            onSettings={() => setSettingsOpen(true)}
           />
         ) : (
-          <div className="main">
-            <div className="main-scroll">
-              <div className="page">
-                <div className="page-head">
-                  <div>
-                    <h1 className="page-title">{t('boards')}</h1>
-                    <div className="page-sub">{t('boards_sub')}</div>
-                  </div>
-                  <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" />{t('new_board')}</button>
+          <HomePage
+            doc={doc}
+            boards={boards}
+            update={update}
+            t={t}
+            lang={lang}
+            toasts={toasts}
+            confirm={confirm}
+            menu={menu}
+            onOpenBoard={(id) => setRoute(id)}
+            onNewBoard={() => setCreating(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenProfile={() => { setProf({ ...profile }); setProfileOpen(true); }}
+            onOpenActivity={() => setActivityOpen(true)}
+            onOpenCards={() => setCardsOpen(true)}
+            onOpenApps={() => setAppsOpen(true)}
+            onOpenLabs={() => setLabsOpen(true)}
+          />
+        )}
+
+        {/* notifications */}
+        <Modal open={notifOpen} onClose={() => setNotifOpen(false)} title={t('notifications')}>
+          {dueSoon.length === 0 ? <EmptyState icon="inbox" title={t('no_notifications')} /> : (
+            <div className="col" style={{ gap: 6, paddingBottom: 12 }}>
+              <div className="tiny muted">{t('notifications_due')}</div>
+              {dueSoon.slice(0, 12).map(c => (
+                <button key={c.id} className="row" style={{ gap: 8, padding: '7px 8px', border: '1px solid var(--border)', borderRadius: 8, textAlign: 'start' }}
+                  onClick={() => { setNotifOpen(false); setRoute(c.boardId); }}>
+                  <Icon name="calendar" size={15} />
+                  <span className="grow truncate small bold">{c.title}</span>
+                  <span className={cls('tiny', c.overdue ? 'text-danger' : 'muted')}>{fmtDate(c.due, lang)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </Modal>
+
+        {/* profile */}
+        <Modal open={profileOpen} onClose={() => setProfileOpen(false)} title={t('profile')}
+          footer={<>
+            <button className="btn btn-ghost" onClick={() => setProfileOpen(false)}>{t('cancel')}</button>
+            <button className="btn btn-primary" onClick={() => {
+              const next = { ...(prof || profile) };
+              if (!next.initials) next.initials = (next.name || 'M').trim().charAt(0);
+              update(d => { d.profile = next; });
+              setProfileOpen(false); toasts.push(t('saved'));
+            }}>{t('save')}</button>
+          </>}>
+          <div className="col" style={{ gap: 14, paddingBottom: 12 }}>
+            <div className="row" style={{ gap: 12 }}>
+              <span className="avatar" style={{ width: 52, height: 52, fontSize: 20, background: (prof || profile).color }}>{(prof || profile).initials}</span>
+              <div className="grow">
+                <div className="small bold">{(prof || profile).name}</div>
+                <div className="tiny muted">{t('workspace')}: {doc.workspace?.name}</div>
+              </div>
+            </div>
+            <div className="field">
+              <label className="label">{t('full_name')}</label>
+              <input className="input" value={(prof || profile).name} onChange={e => setProf({ ...(prof || profile), name: e.target.value })} />
+            </div>
+            <div className="row" style={{ gap: 12 }}>
+              <div className="field grow">
+                <label className="label">{t('initials')}</label>
+                <input className="input" maxLength={2} value={(prof || profile).initials} onChange={e => setProf({ ...(prof || profile), initials: e.target.value })} />
+              </div>
+              <div className="field grow">
+                <label className="label">{t('color')}</label>
+                <div className="row wrap">
+                  {['#0C66E4', '#AF59E1', '#2ABB7F', '#F5A623', '#E2483D', '#626F86'].map(c => (
+                    <button key={c} onClick={() => setProf({ ...(prof || profile), color: c })}
+                      className={cls('dot-swatch', (prof || profile).color === c && 'is-on')} style={{ background: c }} />
+                  ))}
                 </div>
-                {boards.length === 0 ? (
-                  <EmptyState icon="board" title={t('empty_boards')} sub={t('empty_boards_sub')}
-                    action={<button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" />{t('new_board')}</button>} />
-                ) : (
-                  <div className="board-grid">
-                    {boards.map(b => {
-                      const cards = b.lists.reduce((n, l) => n + l.cards.length, 0);
-                      return (
-                        <div key={b.id} className="board-tile" style={{ ...boardTileStyle(b), color: boardTextColor(b) }}
-                          onClick={() => setRoute(b.id)}
-                          onContextMenu={(e) => menu.open(e, [
-                            { label: b.title, },
-                            { label: t('open'), icon: 'board', onClick: () => setRoute(b.id) },
-                            { label: b.starred ? t('unstar') : t('star'), icon: 'star', onClick: () => update(d => { const x = d.boards.find(y => y.id === b.id); x.starred = !x.starred; }) },
-                            { label: t('duplicate'), icon: 'copy', onClick: () => update(d => {
-                              const src = d.boards.find(y => y.id === b.id);
-                              const copy = JSON.parse(JSON.stringify(src));
-                              copy.id = uid('b'); copy.title = src.title + ' (copy)'; copy.starred = false;
-                              d.boards.unshift(copy);
-                            }) },
-                            '-',
-                            { label: t('delete'), icon: 'trash', danger: true, onClick: async () => {
-                              const ok = await confirm.ask({ title: t('confirm_delete_board'), body: t('confirm_delete_body'), confirmText: t('yes_delete'), cancelText: t('cancel') });
-                              if (ok) update(d => { d.boards = d.boards.filter(y => y.id !== b.id); });
-                            } },
-                          ])}>
-                          <button className={cls('icon-btn board-tile-star', b.starred && 'is-on')}
-                            onClick={(e) => { e.stopPropagation(); update(d => { const x = d.boards.find(y => y.id === b.id); x.starred = !x.starred; }); }}>
-                            <Icon name="star" size={16} />
-                          </button>
-                          <div className="board-tile-title">{b.title}</div>
-                          <div className="board-tile-meta">
-                            <span>{b.lists.length} {t('lists')}</span>
-                            <span>·</span>
-                            <span>{cards} {lang === 'ar' ? 'كارت' : 'cards'}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    <button className="tile-add" onClick={() => setCreating(true)}><Icon name="plus" size={22} />{t('new_board')}</button>
-                  </div>
-                )}
-                <div className="row small muted mt-4"><Icon name="dots" size={14} />{t('right_click_hint')}</div>
               </div>
             </div>
           </div>
-        )}
+        </Modal>
+
+        {/* activity */}
+        <Modal open={activityOpen} onClose={() => setActivityOpen(false)} title={t('activity')} size="modal-lg">
+          {activityFeed.length === 0 ? <EmptyState icon="clock" title={t('activity_empty')} /> : (
+            <div className="col" style={{ gap: 2, paddingBottom: 12 }}>
+              {activityFeed.map(a => (
+                <div key={a.id} className="row" style={{ gap: 8, padding: '7px 4px', borderBottom: '1px solid var(--border)' }}>
+                  <span className="avatar avatar-sm" style={{ background: profile.color, width: 22, height: 22, fontSize: 10 }}>{profile.initials}</span>
+                  <div className="grow">
+                    <div className="small"><b>{a.card}</b> — {a.text}</div>
+                    <div className="tiny muted">{a.board} · {a.list}</div>
+                  </div>
+                  <span className="tiny muted">{new Date(a.at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Modal>
+
+        {/* cards settings */}
+        <Modal open={cardsOpen} onClose={() => setCardsOpen(false)} title={t('cards_nav')}>
+          <div className="col" style={{ gap: 14, paddingBottom: 12 }}>
+            <div className="row-between">
+              <div>
+                <div className="small bold">{t('labs_compact')}</div>
+                <div className="tiny muted">{t('labs_compact_sub')}</div>
+              </div>
+              <button className={cls('switch', settings.compactCards && 'on')}
+                onClick={() => update(d => { d.settings = { ...(d.settings || {}), compactCards: !settings.compactCards }; })} />
+            </div>
+            <div className="row-between">
+              <div>
+                <div className="small bold">{t('labs_counts')}</div>
+                <div className="tiny muted">{t('labs_counts_sub')}</div>
+              </div>
+              <button className={cls('switch', settings.showCounts !== false && 'on')}
+                onClick={() => update(d => { d.settings = { ...(d.settings || {}), showCounts: settings.showCounts === false }; })} />
+            </div>
+            <div className="small muted">{lang === 'ar'
+              ? 'كل الكروت بتتحفظ في المتصفح على جهازك، وبتتصدّر من قايمة البيانات فوق.'
+              : 'Every card lives in this browser. Export them any time from the data menu above.'}</div>
+          </div>
+        </Modal>
+
+        {/* applications */}
+        <Modal open={appsOpen} onClose={() => setAppsOpen(false)} title={t('applications')}>
+          <div className="col" style={{ gap: 10, paddingBottom: 14 }}>
+            {[[t('applications'), t('applications_built_in')],
+              [lang === 'ar' ? 'التقويم والتايم لاين ولوحة المعلومات' : 'Calendar, Timeline and Dashboard', t('applications_built_in')],
+              [lang === 'ar' ? 'الأتمتة' : 'Automations', t('applications_built_in')],
+              ['Google Drive / Slack / Jira', t('applications_off')]].map(([name, state]) => (
+              <div key={name} className="row-between" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
+                <span className="small">{name}</span>
+                <span className="tiny muted">{state}</span>
+              </div>
+            ))}
+          </div>
+        </Modal>
+
+        {/* labs */}
+        <Modal open={labsOpen} onClose={() => setLabsOpen(false)} title={t('labs')}>
+          <div className="col" style={{ gap: 14, paddingBottom: 12 }}>
+            <div className="row-between">
+              <div>
+                <div className="small bold">{t('labs_compact')}</div>
+                <div className="tiny muted">{t('labs_compact_sub')}</div>
+              </div>
+              <button className={cls('switch', settings.compactCards && 'on')}
+                onClick={() => update(d => { d.settings = { ...(d.settings || {}), compactCards: !settings.compactCards }; })} />
+            </div>
+            <div className="row-between">
+              <div>
+                <div className="small bold">{t('colorblind_mode')}</div>
+                <div className="tiny muted">{t('colorblind_on')}</div>
+              </div>
+              <button className={cls('switch', settings.colorblind && 'on')}
+                onClick={() => update(d => { d.settings = { ...(d.settings || {}), colorblind: !settings.colorblind }; })} />
+            </div>
+          </div>
+        </Modal>
+
+        {/* settings */}
+        <Modal open={settingsOpen} onClose={() => setSettingsOpen(false)} title={t('settings')}>
+          <div className="col" style={{ gap: 16, paddingBottom: 14 }}>
+            <div className="row-between">
+              <span className="small">{t('theme')}</span>
+              <ThemeToggle theme={theme} setTheme={setTheme} lang={lang} />
+            </div>
+            <div className="row-between">
+              <span className="small">{t('language')}</span>
+              <LangToggle lang={lang} setLang={setLang} />
+            </div>
+            <div className="divider" />
+            <div className="row wrap" style={{ gap: 8 }}>
+              <button className="btn btn-sm" onClick={trelloExport}><Icon name="download" size={14} />{lang === 'ar' ? 'تصدير Trello JSON' : 'Export Trello JSON'}</button>
+              <button className="btn btn-sm" onClick={() => { downloadJSON(doc, 'flowboard-backup.json'); toasts.push(t('export_done')); }}><Icon name="download" size={14} />{t('export_json')}</button>
+              <button className="btn btn-sm" onClick={() => fileRef.current?.click()}><Icon name="upload" size={14} />{t('import_json')}</button>
+            </div>
+            <div className="small muted">{t('data_note')}</div>
+          </div>
+        </Modal>
 
         <Modal open={creating} onClose={() => setCreating(false)} title={t('new_board')}
           footer={<>
